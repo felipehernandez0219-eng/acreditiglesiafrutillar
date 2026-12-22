@@ -168,7 +168,10 @@ dialog h2 { margin-bottom: 16px; }
 .portada main { width: auto; margin: 0; padding: 48px 32px; align-content: center; justify-items: center; background: linear-gradient(135deg, var(--accion-osc), var(--celeste)); border-left: 5px solid var(--oro); }
 .portada main > * { width: min(400px, 100%); }
 .portada main h1, .portada main .suave { color: #fff; }
-.portada .derechos { color: #dfe7f7; font-size: .8rem; text-align: center; text-wrap: balance; }
+/* Al pie del recuadro azul; el espacio inferior evita que tape el formulario en pantallas bajas. */
+.portada main { position: relative; }
+.portada main:has(.derechos) { padding-bottom: 64px; }
+.portada .derechos { position: absolute; bottom: 20px; left: 16px; right: 16px; width: auto; color: #dfe7f7; font-size: .68rem; text-align: center; text-wrap: balance; }
 
 /* Computador: datos y botones a la izquierda, trabajo a la derecha. */
 #paso-acreditar { display: grid; gap: 20px; }
