@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración · acreditiglesiafrutillar</title>
+<link rel="icon" href="/marca/icono.png">
+<meta name="theme-color" content="#1d3470">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="barra">
+  <div class="marca"><img src="/marca/emblema.webp" alt="" width="44" height="44"><span>Iglesia Metodista Pentecostal de Chile<b>Frutillar</b></span></div>
+  <div class="elegir"><label for="evento">Evento</label><select id="evento"></select></div>
+  <div class="fila"><button id="equipo">Equipo</button><button id="nuevo-evento">Crear evento</button><button class="texto" id="salir">Salir</button></div>
+</div>
+<main class="ancho">
+  <p class="error" id="error" role="alert"></p>
+  <section class="panel vacio" id="sin-eventos" hidden><h2>Aún no hay eventos</h2><p>Crea el primero para empezar a inscribir asistentes.</p></section>
+  <div class="ancho" id="vista" hidden>
+    <div class="fila separa">
+      <div><h1 id="nombre"></h1><p class="suave" id="detalle"></p></div>
+      <div class="fila"><button id="editar">Editar evento</button><a class="boton principal" id="ir-puerta">Abrir acreditación</a></div>
+    </div>
+    <section class="panel avance">
+      <p><span class="cifra" id="ingresos"></span> <span id="de-inscritos"></span></p>
+      <progress id="barra" aria-label="Asistentes que ya ingresaron"></progress>
+      <div class="fila separa enlace">
+        <div><strong id="estado-inscripcion"></strong><br><a id="enlace" target="_blank"></a></div>
+        <div class="fila"><a class="boton principal" id="ver-qr">Ver código QR</a><button id="copiar">Copiar enlace</button><button id="abrir-cerrar"></button></div>
+      </div>
+    </section>
+    <div class="fila">
+      <button id="agregar">Agregar asistente</button><button id="importar">Importar lista</button>
+      <a class="boton" id="exportar">Exportar a Excel</a><a class="boton" id="imprimir">Imprimir credenciales</a><a class="boton" id="disenar">Diseñar credencial</a>
+    </div>
+    <div class="fila filtros">
+      <input type="search" id="buscar" placeholder="Buscar por nombre, RUT o iglesia" aria-label="Buscar asistentes">
+      <select id="filtro" aria-label="Filtrar por ingreso"><option value="">Todos</option><option value="si">Ya ingresaron</option><option value="no">Faltan por ingresar</option></select>
+    </div>
+    <div class="tabla"><table>
+      <thead><tr><th>Asistente</th><th>RUT</th><th>Tipo</th><th>Ingreso</th><th></th></tr></thead>
+      <tbody id="filas"></tbody></table><p class="vacio" id="sin-filas" hidden></p></div>
+  </div>
+</main>
+
+<dialog id="d-evento"><h2></h2><form>
+  <label>Nombre del evento <input name="nombre" maxlength="120" required></label>
+  <label>Fecha y hora <input type="datetime-local" name="fecha" required></label>
+  <label>Lugar <input name="lugar" maxlength="120"></label>
+  <label>Aforo máximo (vacío si no hay límite) <input type="number" name="aforo" min="1" step="1"></label>
+  <p class="error" role="alert"></p>
+  <div class="fila"><button class="principal" type="submit">Guardar evento</button><button type="button" data-cerrar>Cancelar</button></div>
+</form></dialog>
+
+<dialog id="d-persona"><h2>Agregar asistente</h2><form>
+  <div id="campos" class="campos"></div>
+  <label>Tipo de credencial <select name="tipo"></select></label>
+  <p class="error" role="alert"></p>
+  <div class="fila"><button class="principal" type="submit">Agregar asistente</button><button type="button" data-cerrar>Cancelar</button></div>
+</form></dialog>
+
+<dialog id="d-cedula"><h2></h2><div class="fotos"></div><p class="error" role="alert"></p>
+  <div class="fila separa"><button type="button" class="texto peligro" id="borrar-cedula">Borrar fotos</button><button type="button" data-cerrar>Cerrar</button></div></dialog>
+
+<dialog id="d-equipo"><h2>Equipo</h2>
+  <p class="suave">Estas personas pueden ingresar con su correo para acreditar asistentes.</p>
+  <ul class="lista" id="cuentas"></ul>
+  <h3>Crear cuenta</h3>
+  <form>
+    <label>Nombre de usuario (lo verá al ingresar) <input name="nombre" maxlength="120" autocomplete="off" required></label>
+    <label>Correo electrónico <input type="email" name="correo" maxlength="120" autocomplete="off" required></label>
+    <label>Contraseña (mínimo 8 caracteres) <input type="password" name="clave" minlength="8" maxlength="200" autocomplete="new-password" required></label>
+    <label>Permisos <select name="rol"><option value="equipo">Acreditar asistentes</option><option value="admin">Administración completa</option></select></label>
+    <p class="error" role="alert"></p>
+    <div class="fila"><button class="principal" type="submit">Crear cuenta</button><button type="button" data-cerrar>Cerrar</button></div>
+  </form></dialog>
+
+<dialog id="d-clave"><h2></h2><form>
+  <label>Contraseña nueva (mínimo 8 caracteres) <input type="password" name="clave" minlength="8" maxlength="200" autocomplete="new-password" required></label>
+  <p class="error" role="alert"></p>
+  <div class="fila"><button class="principal" type="submit">Cambiar contraseña</button><button type="button" data-cerrar>Cancelar</button></div>
+</form></dialog>
+
+<dialog id="d-importar"><h2>Importar lista</h2><form>
+  <p>Guarda tu Excel como <strong>CSV UTF-8</strong>. La primera fila lleva los títulos: <span class="mono">rut; nombres; primer apellido; segundo apellido; iglesia; comuna; region; correo; telefono; tipo</span>. Solo RUT y nombres son obligatorios.</p>
+  <label>Archivo CSV <input type="file" name="archivo" accept=".csv,text/csv" required></label>
+  <p class="error" role="alert"></p>
+  <div id="importado" role="status"></div>
+  <div class="fila"><button class="principal" type="submit">Importar lista</button><button type="button" data-cerrar>Cerrar</button></div>
+</form></dialog>
+<script src="/lib/rut.js"></script>
+<script src="/comun.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>

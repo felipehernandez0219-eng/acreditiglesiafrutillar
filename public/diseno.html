@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diseñar credencial</title>
+<link rel="icon" href="/marca/icono.png">
+<meta name="theme-color" content="#1d3470">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="barra">
+  <div class="marca"><img src="/marca/emblema.webp" alt="" width="44" height="44"><span>Iglesia Metodista Pentecostal de Chile<b>Frutillar</b></span></div>
+  <div class="fila"><a href="/admin">Volver</a></div>
+</div>
+<main class="ancho">
+  <div><h1>Diseñar credencial</h1><p class="suave" id="detalle"></p></div>
+  <p class="error" id="error" role="alert"></p>
+  <div class="disenar" id="disenar" hidden>
+    <form class="panel" id="f-diseno">
+      <fieldset><legend>Logo</legend>
+        <div class="fila">
+          <label class="boton subir">Subir logo<input type="file" id="archivo-logo" accept="image/png,image/jpeg,image/webp"></label>
+          <button type="button" data-logo="original">Usar el de la iglesia</button>
+          <button type="button" data-logo="ninguno">Sin logo</button>
+        </div>
+        <p class="suave">PNG, JPG o WebP. Un PNG con fondo transparente queda mejor.</p>
+      </fieldset>
+      <fieldset><legend>Textos</legend>
+        <label>Título <input name="titulo" maxlength="60" autocomplete="off"></label>
+        <label>Texto bajo el título (opcional) <input name="subtitulo" maxlength="60" autocomplete="off"></label>
+        <label class="casilla"><input type="checkbox" name="iglesia"> Mostrar la iglesia del asistente</label>
+      </fieldset>
+      <fieldset><legend>Colores</legend>
+        <div class="colores">
+          <label><input type="color" name="color_fondo"> Encabezado</label>
+          <label><input type="color" name="color_linea"> Línea</label>
+          <label><input type="color" name="color_nombre"> Nombre del asistente</label>
+        </div>
+        <p class="nota" id="aviso-color" role="status" hidden>El color del nombre es muy claro y puede costar leerlo sobre blanco.</p>
+      </fieldset>
+      <fieldset><legend>Tipos de credencial</legend>
+        <p class="suave">El nombre y el color de la franja de abajo.</p>
+        <div class="tipos" id="tipos"></div>
+      </fieldset>
+      <label class="casilla"><input type="checkbox" id="todos"> Usar este diseño en todos los eventos</label>
+      <p class="suave" id="aviso-todos" hidden>Reemplaza el diseño de los demás eventos y será el de los eventos nuevos.</p>
+      <p class="error" role="alert"></p>
+      <p class="nota bien" id="guardado" role="status" hidden>Diseño guardado. Ya se ve en las credenciales.</p>
+      <div class="fila"><button class="principal" type="submit">Guardar diseño</button><button type="button" id="original">Volver al original</button></div>
+    </form>
+    <section class="previa" aria-label="Vista previa">
+      <label>Vista previa <select id="ver-tipo"></select></label>
+      <div id="previa"></div>
+    </section>
+  </div>
+</main>
+<script src="/comun.js"></script>
+<script src="/diseno.js"></script>
+</body>
+</html>

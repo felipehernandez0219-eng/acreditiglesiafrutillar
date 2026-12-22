@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Código QR de inscripción</title>
+<link rel="icon" href="/marca/icono.png">
+<meta name="theme-color" content="#1d3470">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="barra no-imprimir">
+  <div class="marca"><img src="/marca/emblema.webp" alt="" width="44" height="44"><span>Iglesia Metodista Pentecostal de Chile<b>Frutillar</b></span></div>
+  <div class="fila"><a href="/admin">Volver</a><a class="boton" id="descargar">Descargar QR</a><button id="imprimir">Imprimir</button></div>
+</div>
+<main class="angosto">
+  <p class="error" id="error" role="alert"></p>
+  <p class="nota no-imprimir" id="aviso-red" hidden></p>
+  <article class="panel cartel" hidden>
+    <img class="logo" src="/marca/logo.webp" alt="Iglesia Metodista Pentecostal de Chile, Frutillar" width="1000" height="652">
+    <h1 id="titulo"></h1>
+    <p class="suave" id="detalle"></p>
+    <img id="qr" alt="Código QR para inscribirse">
+    <p class="llamado">Escanea el código con tu teléfono para inscribirte</p>
+    <p class="suave" id="enlace"></p>
+  </article>
+</main>
+<script src="/comun.js"></script>
+<script src="/cartel.js"></script>
+</body>
+</html>

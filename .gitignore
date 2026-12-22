@@ -1,0 +1,7 @@
+node_modules/
+datos/
+*.db*
+.env
+*.zip
+/guia-barra-de-direccion.png
+/ejemplo-disenar-credencial.png

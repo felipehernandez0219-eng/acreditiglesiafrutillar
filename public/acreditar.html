@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acreditar asistentes</title>
+<link rel="icon" href="/marca/icono.png">
+<meta name="theme-color" content="#1d3470">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="barra">
+  <div class="marca"><img src="/marca/emblema.webp" alt="" width="44" height="44"><span>Iglesia Metodista Pentecostal de Chile<b>Frutillar</b></span></div>
+  <div class="fila"><a href="/admin" id="ir-admin" hidden>Panel</a><button class="texto" id="cambiar" hidden>Cambiar evento</button><button class="texto" id="salir">Salir</button></div>
+</div>
+<main class="control">
+  <p class="usuario" id="usuario" hidden>Usuario: <strong id="quien-soy"></strong></p>
+  <p class="error" id="error" role="alert"></p>
+
+  <section id="paso-evento" hidden>
+    <h1>Selecciona el evento</h1>
+    <div class="eventos" id="eventos"></div>
+  </section>
+
+  <section id="paso-acreditar" hidden>
+    <div class="lateral">
+    <div><h1 id="titulo"></h1><p class="suave" id="detalle"></p></div>
+    <div class="modos">
+      <button data-modo="pre" aria-pressed="false">Pre-inscritos</button>
+      <button data-modo="manual" aria-pressed="false">Registro manual</button>
+    </div>
+    </div>
+
+    <p class="panel vacio" id="elige">Elige <strong>Pre-inscritos</strong> para buscar a alguien de la lista, o <strong>Registro manual</strong> para inscribir a una persona nueva.</p>
+
+    <div class="panel" id="pre" hidden>
+      <form class="buscador" id="buscador">
+        <label for="buscar">Buscar por nombre o RUT</label>
+        <div class="juntos"><input type="search" id="buscar" name="texto" autocomplete="off" spellcheck="false"><button type="button" id="escanear" aria-label="Escanear credencial">Escanear</button></div>
+      </form>
+      <div class="filtro">
+        <button data-filtro="todos" aria-pressed="true"></button>
+        <button data-filtro="pendientes" aria-pressed="false"></button>
+        <button data-filtro="presentes" aria-pressed="false"></button>
+      </div>
+      <ul class="lista" id="lista"></ul>
+      <p class="vacio" id="vacio" hidden></p>
+    </div>
+
+    <div class="panel" id="manual" hidden>
+      <form class="formulario">
+        <h2>Nuevo registro</h2>
+        <div class="nota bien" id="listo" role="status" hidden></div>
+        <div class="cedula" id="cedula">
+          <button type="button" id="foto-cedula">Fotografiar cédula de identidad</button>
+          <div class="fotos" id="fotos" hidden></div>
+          <div class="nota" id="leida" role="status" hidden></div>
+          <p class="suave">Se toma por ambos lados, completa los datos y queda guardada. Pide permiso a la persona.</p>
+        </div>
+        <div class="nota" id="ya-esta" role="status" hidden></div>
+        <div id="campos" class="campos"></div>
+        <label class="casilla"><input type="checkbox" id="presente" checked> Marcar como presente ahora</label>
+        <p class="error" role="alert"></p>
+        <button class="principal" type="submit">Registrar asistente</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<dialog id="d-camara">
+  <h2></h2><p class="suave" id="ayuda-camara"></p>
+  <div class="visor"><video playsinline muted></video></div>
+  <p class="error" role="alert"></p>
+  <button type="button" id="cerrar-camara">Cerrar cámara</button>
+</dialog>
+<dialog id="d-cedula">
+  <p class="suave" id="paso-cedula"></p><h2></h2>
+  <div class="visor tarjeta" id="visor-cedula"><video playsinline muted></video></div>
+  <p id="ayuda-cedula"></p>
+  <p class="error" role="alert"></p>
+  <div class="botones">
+    <button type="button" class="principal" id="tomar">Tomar foto</button>
+    <label class="boton" id="elegir-foto"><span></span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+    <button type="button" class="texto" id="cancelar-cedula">Cancelar</button>
+  </div>
+</dialog>
+<dialog id="d-resultado"><p class="estado"></p><p class="quien"></p><p class="mas"></p><button type="button">Siguiente</button></dialog>
+
+<script src="/lib/jsQR.js"></script>
+<script src="/lib/rut.js"></script>
+<script src="/comun.js"></script>
+<script src="/acreditar.js"></script>
+</body>
+</html>
