@@ -116,6 +116,7 @@ alEnviar($('#d-persona form'), async d => {
 
 $('#campos').innerHTML = camposPersona();
 cuidarRut($('#d-persona [name=documento]'));
+completarPorRut($('#d-persona form'), $('#completado'), rut => asistentes.some(a => a.documento === rut));
 
 $('#importar').onclick = () => { $('#d-importar form').reset(); $('#d-importar .error').textContent = ''; $('#importado').innerHTML = ''; $('#d-importar').showModal(); };
 alEnviar($('#d-importar form'), async d => {

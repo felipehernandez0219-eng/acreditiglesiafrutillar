@@ -87,6 +87,37 @@ function cuidarRut(input) {
   });
 }
 
+// Al escribir un RUT conocido, completa los campos vacíos con los datos de eventos o listas anteriores.
+// Devuelve la función que busca, para usarla cuando el RUT no se escribe a mano.
+function completarPorRut(form, nota, yaInscrito) {
+  const f = form.elements, plano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  let puestos = {}, ultimo = '', turno = 0, reloj;
+  async function buscar() {
+    const rut = normRut(f.documento.value);
+    if (rut === ultimo) return;
+    const mio = ++turno; ultimo = rut; nota.hidden = true;
+    // Al cambiar de RUT se quita lo que se completó solo; lo escrito a mano se respeta.
+    for (const k in puestos) if (f[k].value === puestos[k]) f[k].value = '';
+    puestos = {};
+    if (!rutValido(rut) || yaInscrito(rut)) return;
+    const { persona } = await api('POST', '/api/personas/buscar', { documento: rut }).catch(() => ({}));
+    if (mio !== turno || !persona) return;
+    for (const [k, v] of Object.entries(persona)) {
+      if (!v || f[k].value) continue;
+      if (k === 'telefono') f[k].value = v.match(/^\+56 9 (\d{4} \d{4})$/)?.[1] || '';
+      else if (k === 'region') f[k].value = REGIONES.find(r => plano(r) === plano(v).replace(/^region (de(l)? )?/, '')) || '';
+      else f[k].value = v;
+      if (f[k].value) puestos[k] = f[k].value;
+    }
+    if (!Object.keys(puestos).length) return;
+    nota.textContent = 'Datos completados con un registro anterior. Revísalos antes de registrar.';
+    nota.hidden = false;
+  }
+  f.documento.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(buscar, 250); });
+  form.addEventListener('reset', () => { clearTimeout(reloj); turno++; ultimo = ''; puestos = {}; nota.hidden = true; });
+  return buscar;
+}
+
 // Envía un formulario mostrando el error junto al botón y evitando dobles envíos.
 function alEnviar(form, accion) {
   form.addEventListener('submit', async ev => {

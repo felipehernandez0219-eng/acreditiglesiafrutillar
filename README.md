@@ -31,6 +31,7 @@ Las cuentas de quienes acreditan se crean en **Administración > Equipo**. Si ol
 - Cada credencial sirve para **un ingreso**. Administración puede anularlo.
 - Las cuentas de equipo no pueden crear eventos, eliminar ni exportar, pero sí ver la lista de asistentes.
 - El RUT se valida con su dígito verificador y no puede repetirse dentro de un evento.
+- Al escribir el RUT en **Registro manual** o **Agregar asistente**, se completan los datos de esa persona si ya estuvo en otro evento o en una lista importada. No ocurre en la inscripción pública, para no mostrar datos de otras personas.
 - **Fotografiar cédula** (Registro manual) toma ambos lados, completa RUT, nombres y apellidos, y guarda las fotos con el asistente. La lectura se hace en el mismo servidor, sin enviar nada a internet. Siempre hay que revisar los datos.
 - Las fotos de cédulas solo las ve y las borra **Administración** (botón **Cédula** en la lista). Al eliminar al asistente se borran también.
 - Los lectores QR USB también funcionan: deja el cursor en el campo de búsqueda.

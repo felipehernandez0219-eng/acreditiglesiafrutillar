@@ -114,6 +114,7 @@ function leido(t, tecleado) {
 // ---------- Registro manual ----------
 $('#campos').innerHTML = camposPersona();
 cuidarRut(campoRut());
+const completar = completarPorRut(form, $('#completado'), rut => asistentes.some(a => a.documento === rut));
 function avisos() {
   $('#listo').hidden = true;
   const r = normRut(campoRut().value), a = r && asistentes.find(x => x.documento === r);
@@ -273,7 +274,7 @@ async function leerFotos(fotos) {
     form.elements[k].setCustomValidity('');
     if (!d[k] && campos[k]) faltan.push(campos[k]);
   }
-  avisos();
+  avisos(); completar();
   const bien = !error && !faltan.length && !d.distintas;
   nota.className = bien ? 'nota bien' : 'nota';
   nota.textContent = error ? `${error} Las fotos siguen aquí: puedes repetirlas o escribir los datos.`

@@ -164,6 +164,8 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     porCodigo: db.prepare('SELECT * FROM asistentes WHERE codigo = ?'),
     asistentes: db.prepare(`SELECT *, EXISTS (SELECT 1 FROM cedulas c WHERE c.asistente_id = asistentes.id) AS cedula
       FROM asistentes WHERE evento_id = ? ORDER BY nombre COLLATE NOCASE`),
+    persona: db.prepare(`SELECT nombres, primer_apellido, segundo_apellido, iglesia, comuna, region, email, telefono
+      FROM asistentes WHERE documento = ? ORDER BY creado DESC, id DESC LIMIT 20`),
     guardarCedula: db.prepare('INSERT INTO cedulas (asistente_id, frente, dorso) SELECT id, ?, ? FROM asistentes WHERE codigo = ?'),
     cedula: db.prepare('SELECT c.* FROM cedulas c JOIN asistentes a ON a.id = c.asistente_id WHERE a.id = ? AND a.evento_id = ?'),
     insertar: db.prepare(`INSERT INTO asistentes (evento_id, codigo, nombre, nombres, primer_apellido, segundo_apellido,
@@ -301,6 +303,18 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     if (a.evento_id !== e.id) return res.json({ resultado: 'otro_evento' });
     const { nombre, iglesia, tipo, documento, ingreso } = a;
     res.json({ resultado: admitido ? 'admitido' : 'repetido', asistente: { nombre, iglesia, tipo, documento, ingreso } });
+  });
+
+  // Datos de una persona según eventos o listas anteriores. Solo para el equipo: en la inscripción
+  // pública bastaría escribir un RUT ajeno para ver su correo y teléfono.
+  app.post('/api/personas/buscar', equipo, (req, res) => {
+    const rut = normRut(texto(req.body?.documento, 40)), filas = rutValido(rut) ? q.persona.all(rut) : [];
+    if (!filas.length) return res.json({ persona: null });
+    // Vale lo más reciente; lo que ahí esté vacío se toma de registros más antiguos.
+    const persona = Object.fromEntries(Object.keys(filas[0]).map(k => [k, filas.find(f => f[k])?.[k] || '']));
+    // El nombre completo sale siempre de un mismo registro, para no mezclar dos formas de escribirlo.
+    const { nombres, primer_apellido, segundo_apellido } = filas.find(f => f.primer_apellido) || filas[0];
+    res.json({ persona: { ...persona, nombres, primer_apellido, segundo_apellido } });
   });
 
   // Solo lee: las fotos no se guardan hasta registrar al asistente.
