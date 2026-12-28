@@ -54,7 +54,7 @@ const REGIONES = ['Arica y Parinacota', 'Tarapacá', 'Antofagasta', 'Atacama', '
   'Aysén del General Carlos Ibáñez del Campo', 'Magallanes y de la Antártica Chilena'];
 
 const TEMPLOS_ANEXOS = ['Templo Anexo Pastor Fidel Carrillo', 'Templo Anexo Pastor Marcelo Carrillo', 'Templo Anexo Paraguay',
-  'Templo Anexo Colonia La radio', 'Templo Anexo los Canelos'];
+  'Templo Anexo Colonia La radio', 'Templo Anexo los Canelos', 'Templo Anexo Pedernal'];
 
 // Los mismos campos en la inscripción pública, el registro manual y administración.
 const camposPersona = ({ correoObligatorio = false, conCargo = false } = {}) => `
