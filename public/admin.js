@@ -48,7 +48,7 @@ function pintarFilas() {
   const b = plano($('#buscar').value.trim()), f = $('#filtro').value;
   const ver = asistentes.filter(a => (!f || (f === 'si') === !!a.ingreso) && plano(`${a.nombre} ${a.documento} ${verRut(a.documento)} ${a.iglesia} ${a.codigo}`).includes(b));
   $('#filas').innerHTML = ver.map(a => `<tr>
-    <td>${esc(a.nombre)}<div class="sub">${esc([a.iglesia, a.comuna, a.email].filter(Boolean).join(' · '))}</div></td>
+    <td>${esc(a.nombre)}<div class="sub">${esc([a.cargo, a.iglesia, a.templo_anexo, a.comuna, a.email].filter(Boolean).join(' · '))}</div></td>
     <td class="nowrap rut">${esc(verRut(a.documento))}</td><td><span class="tipo ${esc(a.tipo)}">${esc(a.tipo)}</span></td>
     <td>${a.ingreso ? `<span class="dentro">✓ ${esc(hora(a.ingreso))}</span>` : '<span class="suave">Pendiente</span>'}</td>
     <td class="acciones"><a class="boton" href="/c/${esc(a.codigo)}" target="_blank">Credencial</a>${a.cedula ? `<button class="texto" data-cedula="${a.id}">Cédula</button>` : ''}

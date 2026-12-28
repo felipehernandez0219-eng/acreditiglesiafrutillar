@@ -17,7 +17,7 @@ function actualizar(db) {
   const columnas = () => db.prepare('PRAGMA table_info(asistentes)').all().map(c => c.name);
   if (columnas().includes('empresa')) db.exec('ALTER TABLE asistentes RENAME COLUMN empresa TO iglesia');
   const hay = columnas();
-  for (const c of ['nombres', 'primer_apellido', 'segundo_apellido', 'telefono', 'comuna', 'region']) {
+  for (const c of ['nombres', 'primer_apellido', 'segundo_apellido', 'telefono', 'comuna', 'region', 'cargo', 'templo_anexo']) {
     if (!hay.includes(c)) db.exec(`ALTER TABLE asistentes ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   }
   if (!hay.includes('origen')) db.exec("ALTER TABLE asistentes ADD COLUMN origen TEXT NOT NULL DEFAULT 'preinscrito'");
@@ -58,6 +58,8 @@ function abrirDB(ruta) {
       iglesia     TEXT NOT NULL DEFAULT '',
       comuna      TEXT NOT NULL DEFAULT '',
       region      TEXT NOT NULL DEFAULT '',
+      cargo       TEXT NOT NULL DEFAULT '',
+      templo_anexo TEXT NOT NULL DEFAULT '',
       origen      TEXT NOT NULL DEFAULT 'preinscrito',  -- o 'manual'
       tipo        TEXT NOT NULL DEFAULT 'General',
       creado      TEXT NOT NULL,

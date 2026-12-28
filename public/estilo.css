@@ -27,6 +27,7 @@ button.texto.peligro { color: var(--mal); }
 button:disabled { opacity: .55; cursor: default; }
 label { display: block; font-weight: 600; font-size: .92rem; }
 input, select { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #98a5c0; border-radius: 8px; background: var(--papel); color: var(--tinta); }
+label small { font-weight: 400; font-size: .78rem; color: var(--suave); }
 label input, label select { margin-top: 4px; font-weight: 400; }
 input, select { font-size: 16px; } /* con menos, el iPhone hace zoom al tocar el campo */
 form { display: grid; gap: 16px; }

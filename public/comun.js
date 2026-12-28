@@ -53,8 +53,11 @@ const REGIONES = ['Arica y Parinacota', 'Tarapacá', 'Antofagasta', 'Atacama', '
   "Libertador General Bernardo O'Higgins", 'Maule', 'Ñuble', 'Biobío', 'La Araucanía', 'Los Ríos', 'Los Lagos',
   'Aysén del General Carlos Ibáñez del Campo', 'Magallanes y de la Antártica Chilena'];
 
+const TEMPLOS_ANEXOS = ['Templo Anexo Pastor Fidel Carrillo', 'Templo Anexo Pastor Marcelo Carrillo', 'Templo Anexo Paraguay',
+  'Templo Anexo Colonia La radio', 'Templo Anexo los Canelos'];
+
 // Los mismos campos en la inscripción pública, el registro manual y administración.
-const camposPersona = ({ correoObligatorio = false } = {}) => `
+const camposPersona = ({ correoObligatorio = false, conCargo = false } = {}) => `
   <label>RUT <input name="documento" maxlength="20" placeholder="12.345.678-5" autocomplete="off" required></label>
   <label>Nombres <input name="nombres" maxlength="120" autocomplete="off" required></label>
   <label>Primer apellido <input name="primer_apellido" maxlength="120" autocomplete="off" required></label>
@@ -62,6 +65,8 @@ const camposPersona = ({ correoObligatorio = false } = {}) => `
   <label>Iglesia <input name="iglesia" maxlength="120"></label>
   <label>Comuna <input name="comuna" maxlength="60"></label>
   <label>Región <select name="region"><option value="">Selecciona una región</option>${REGIONES.map(r => `<option>${esc(r)}</option>`).join('')}</select></label>
+  ${conCargo ? `<label>Cargo <small>opcional</small> <input name="cargo" maxlength="60" autocomplete="off"></label>
+  <label>Templo Anexo <small>opcional</small> <select name="templo_anexo"><option value="">Selecciona un templo anexo</option>${TEMPLOS_ANEXOS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>` : ''}
   <label>Correo <input type="email" name="email" maxlength="120" autocomplete="off" ${correoObligatorio ? 'required' : ''}></label>
   <label>Teléfono <span class="telefono"><span>+56 9</span><input type="tel" inputmode="numeric" name="telefono" autocomplete="off" placeholder="1234 5678"></span></label>`;
 
@@ -103,9 +108,10 @@ function completarPorRut(form, nota, yaInscrito) {
     const { persona } = await api('POST', '/api/personas/buscar', { documento: rut }).catch(() => ({}));
     if (mio !== turno || !persona) return;
     for (const [k, v] of Object.entries(persona)) {
-      if (!v || f[k].value) continue;
+      if (!v || !f[k] || f[k].value) continue;
       if (k === 'telefono') f[k].value = v.match(/^\+56 9 (\d{4} \d{4})$/)?.[1] || '';
       else if (k === 'region') f[k].value = REGIONES.find(r => plano(r) === plano(v).replace(/^region (de(l)? )?/, '')) || '';
+      else if (k === 'templo_anexo') f[k].value = TEMPLOS_ANEXOS.find(t => plano(t) === plano(v)) || '';
       else f[k].value = v;
       if (f[k].value) puestos[k] = f[k].value;
     }

@@ -112,7 +112,7 @@ function leido(t, tecleado) {
 }
 
 // ---------- Registro manual ----------
-$('#campos').innerHTML = camposPersona();
+$('#campos').innerHTML = camposPersona({ conCargo: true });
 cuidarRut(campoRut());
 const completar = completarPorRut(form, $('#completado'), rut => asistentes.some(a => a.documento === rut));
 function avisos() {

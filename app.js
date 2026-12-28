@@ -164,13 +164,13 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     porCodigo: db.prepare('SELECT * FROM asistentes WHERE codigo = ?'),
     asistentes: db.prepare(`SELECT *, EXISTS (SELECT 1 FROM cedulas c WHERE c.asistente_id = asistentes.id) AS cedula
       FROM asistentes WHERE evento_id = ? ORDER BY nombre COLLATE NOCASE`),
-    persona: db.prepare(`SELECT nombres, primer_apellido, segundo_apellido, iglesia, comuna, region, email, telefono
+    persona: db.prepare(`SELECT nombres, primer_apellido, segundo_apellido, iglesia, comuna, region, cargo, templo_anexo, email, telefono
       FROM asistentes WHERE documento = ? ORDER BY creado DESC, id DESC LIMIT 20`),
     guardarCedula: db.prepare('INSERT INTO cedulas (asistente_id, frente, dorso) SELECT id, ?, ? FROM asistentes WHERE codigo = ?'),
     cedula: db.prepare('SELECT c.* FROM cedulas c JOIN asistentes a ON a.id = c.asistente_id WHERE a.id = ? AND a.evento_id = ?'),
     insertar: db.prepare(`INSERT INTO asistentes (evento_id, codigo, nombre, nombres, primer_apellido, segundo_apellido,
-        documento, email, telefono, iglesia, comuna, region, tipo, origen, creado, ingreso)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (evento_id, documento) DO NOTHING`),
+        documento, email, telefono, iglesia, comuna, region, cargo, templo_anexo, tipo, origen, creado, ingreso)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (evento_id, documento) DO NOTHING`),
     // La condición "ingreso IS NULL" hace que dos puertas no puedan admitir el mismo código.
     ingresar: db.prepare('UPDATE asistentes SET ingreso = ? WHERE codigo = ? AND evento_id = ? AND ingreso IS NULL'),
   };
@@ -194,6 +194,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
       nombres: texto(d?.nombres), primer_apellido: texto(d?.primer_apellido), segundo_apellido: texto(d?.segundo_apellido),
       documento: normRut(texto(d?.documento, 40)), email: normCorreo(d?.email), telefono: normTelefono(d?.telefono),
       iglesia: texto(d?.iglesia), comuna: texto(d?.comuna, 60), region: texto(d?.region, 60),
+      cargo: texto(d?.cargo, 60), templo_anexo: texto(d?.templo_anexo),
       tipo: TIPOS.find(t => t.toLowerCase() === texto(d?.tipo).toLowerCase()) || 'General',
     };
     a.nombre = [a.nombres, a.primer_apellido, a.segundo_apellido].filter(Boolean).join(' ');
@@ -220,7 +221,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     const codigo = nuevoCodigo();
     const ahora = new Date().toISOString();
     const r = q.insertar.run(evento.id, codigo, a.nombre, a.nombres, a.primer_apellido, a.segundo_apellido,
-      a.documento, a.email, a.telefono, a.iglesia, a.comuna, a.region, a.tipo, origen, ahora, presente ? ahora : null);
+      a.documento, a.email, a.telefono, a.iglesia, a.comuna, a.region, a.cargo, a.templo_anexo, a.tipo, origen, ahora, presente ? ahora : null);
     return r.changes ? codigo : null;
   }
 
@@ -421,6 +422,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
       nombres: ['nombres', 'nombre', 'nombre completo'], documento: ['rut', 'run', 'documento', 'cedula'],
       primer_apellido: ['primer apellido', 'apellido paterno', 'apellido', 'apellidos'], segundo_apellido: ['segundo apellido', 'apellido materno'],
       telefono: ['telefono', 'celular', 'fono'], comuna: ['comuna'], region: ['region'],
+      cargo: ['cargo'], templo_anexo: ['templo anexo', 'templo'],
       email: ['email', 'correo', 'e-mail', 'correo electronico'], iglesia: ['iglesia', 'congregacion', 'empresa', 'organizacion'], tipo: ['tipo', 'categoria'],
     };
     const col = Object.fromEntries(Object.entries(alias).map(([k, v]) => [k, cab.findIndex(c => v.includes(c))]));
@@ -447,10 +449,10 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
 
   app.get('/api/eventos/:id/exportar.csv', admin, (req, res) => {
     const e = buscarEvento(req.params.id);
-    const filas = q.asistentes.all(e.id).map(a => [a.documento.replace(/(.)$/, '-$1'), a.nombres, a.primer_apellido, a.segundo_apellido, a.iglesia, a.comuna, a.region,
+    const filas = q.asistentes.all(e.id).map(a => [a.documento.replace(/(.)$/, '-$1'), a.nombres, a.primer_apellido, a.segundo_apellido, a.iglesia, a.comuna, a.region, a.cargo, a.templo_anexo,
       a.email, a.telefono, a.tipo, a.origen, a.codigo, a.ingreso ? 'Sí' : 'No', a.ingreso || '']);
     res.attachment(`asistentes-${e.slug}.csv`).type('text/csv; charset=utf-8')
-      .send(escribirCSV([['rut', 'nombres', 'primer apellido', 'segundo apellido', 'iglesia', 'comuna', 'region', 'correo', 'telefono', 'tipo', 'origen', 'codigo', 'ingreso', 'hora_ingreso_utc'], ...filas]));
+      .send(escribirCSV([['rut', 'nombres', 'primer apellido', 'segundo apellido', 'iglesia', 'comuna', 'region', 'cargo', 'templo anexo', 'correo', 'telefono', 'tipo', 'origen', 'codigo', 'ingreso', 'hora_ingreso_utc'], ...filas]));
   });
 
   // ---------- Páginas ----------

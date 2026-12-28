@@ -83,7 +83,7 @@ test('importar y exportar CSV', async () => {
   const r = await pedir('POST', `/api/eventos/${otro.id}/importar`, { csv }, admin);
   assert.equal(r.datos.agregados, 2); assert.equal(r.datos.repetidos, 1); assert.equal(r.datos.errores.length, 1);
   const s = (await pedir('GET', `/api/eventos/${otro.id}/exportar.csv`, null, admin)).datos;
-  assert.match(s, /"Luis; A";Pérez;;Central;;;l@b\.co;;VIP;preinscrito/);
+  assert.match(s, /"Luis; A";Pérez;;Central;;;;;l@b\.co;;VIP;preinscrito/);
   assert.match(s, /'=1\+1/);
   assert.equal((await pedir('POST', `/api/eventos/${otro.id}/importar`, { csv: 'a,b\n1,2' }, admin)).estado, 400);
 });
@@ -273,10 +273,24 @@ test('completar por RUT: usa listas y eventos anteriores, solo para el equipo', 
   assert.equal((await buscar('123', puerta)).datos.persona, null);
   const csv = `RUT;Nombres;Primer apellido;Segundo apellido;Iglesia;Comuna;Región;Correo electrónico;Teléfono\n${r};Ana María;Muñoz;Peña;Central;Frutillar;Los Lagos;ana@example.com;+56912345678`;
   assert.equal((await pedir('POST', `/api/eventos/${viejo.id}/importar`, { csv }, admin)).datos.agregados, 1);
-  const datos = { nombres: 'Ana María', primer_apellido: 'Muñoz', segundo_apellido: 'Peña', iglesia: 'Central', comuna: 'Frutillar', region: 'Los Lagos', email: 'ana@example.com', telefono: '+56 9 1234 5678' };
+  const datos = { nombres: 'Ana María', primer_apellido: 'Muñoz', segundo_apellido: 'Peña', iglesia: 'Central', comuna: 'Frutillar', region: 'Los Lagos', cargo: '', templo_anexo: '', email: 'ana@example.com', telefono: '+56 9 1234 5678' };
   assert.deepEqual((await buscar(r, puerta)).datos.persona, datos);
   // Lo más reciente manda, sin perder lo que esta vez quedó vacío.
   await new Promise(ok => setTimeout(ok, 5));
   assert.equal((await pedir('POST', `/api/eventos/${nuevo.id}/registro-manual`, { documento: r, nombres: 'Ana', primer_apellido: 'Muñoz', iglesia: 'Norte' }, puerta)).estado, 201);
   assert.deepEqual((await buscar(r, puerta)).datos.persona, { ...datos, nombres: 'Ana', segundo_apellido: '', iglesia: 'Norte' });
+});
+
+test('cargo y templo anexo: opcionales, se guardan, exportan, importan y completan por RUT', async () => {
+  const [e1, e2] = [await evento('Cargos'), await evento('Cargos 2')], r = rut(7400001), cargo = 'Diácono', templo_anexo = 'Templo Anexo Paraguay';
+  const manual = (documento, mas) => pedir('POST', `/api/eventos/${e1.id}/registro-manual`, { documento, nombres: 'Luis', primer_apellido: 'Rojas', ...mas }, puerta);
+  assert.equal((await manual(r, { cargo, templo_anexo })).estado, 201);
+  assert.equal((await manual(rut(7400002))).estado, 201);
+  const { persona } = (await pedir('POST', '/api/personas/buscar', { documento: r }, puerta)).datos;
+  assert.equal(persona.cargo, cargo); assert.equal(persona.templo_anexo, templo_anexo);
+  const csv = await (await fetch(`${base}/api/eventos/${e1.id}/exportar.csv`, { headers: { cookie: admin } })).text();
+  assert.match(csv, /cargo;templo anexo/); assert.match(csv, /Diácono;Templo Anexo Paraguay/);
+  assert.equal((await pedir('POST', `/api/eventos/${e2.id}/importar`, { csv }, admin)).datos.agregados, 2);
+  const a = (await pedir('GET', `/api/eventos/${e2.id}/asistentes`, undefined, admin)).datos.asistentes.find(x => x.cargo);
+  assert.equal(a.cargo, cargo); assert.equal(a.templo_anexo, templo_anexo);
 });
