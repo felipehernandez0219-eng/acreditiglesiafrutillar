@@ -28,6 +28,8 @@ Las cuentas de quienes acreditan se crean en **Administración > Equipo**. Si ol
 - El código QR para inscribirse está en **Administración > Ver código QR**: se imprime como cartel o se descarga.
 - Para probar desde un teléfono, conéctalo al mismo wifi y abre la dirección que muestra la terminal.
 - **Diseñar credencial** (Administración) cambia logo, textos, colores y tipos, para un evento o para todos. El cambio también se ve en las credenciales ya entregadas; el código QR no cambia.
+- **Campos del formulario** (al crear o editar un evento) define qué datos son obligatorios, opcionales u ocultos en Registro manual, la inscripción pública y Agregar asistente. RUT, nombres y primer apellido se piden siempre. Los eventos creados antes de esta opción conservan sus campos. Ocultar un campo no borra lo ya guardado.
+- **Exportar a Excel** descarga un `.xlsx` con todos los datos, también los de campos ocultos (hora de ingreso en hora de Chile). **Importar lista** acepta `.xlsx` y CSV, y reconoce una lista exportada; solo exige RUT y nombres. Los ingresos y códigos no se importan.
 - Cada credencial sirve para **un ingreso**. Administración puede anularlo.
 - Las cuentas de equipo no pueden crear eventos, eliminar ni exportar, pero sí ver la lista de asistentes.
 - El RUT se valida con su dígito verificador y no puede repetirse dentro de un evento.
@@ -48,7 +50,7 @@ Las cuentas de quienes acreditan se crean en **Administración > Equipo**. Si ol
 
 ## Archivos
 
-- `server.js` arranque · `app.js` rutas y reglas · `db.js` base de datos · `csv.js` importar/exportar · `rut.js` RUT · `cedula.js` lectura de la cédula · `diseno.js` diseño de la credencial · `claves.js` contraseñas · `red.js` dirección en el wifi
+- `server.js` arranque · `app.js` rutas y reglas · `db.js` base de datos · `campos.js` campos del formulario · `excel.js` y `csv.js` importar/exportar · `rut.js` RUT · `cedula.js` lectura de la cédula · `diseno.js` diseño de la credencial · `claves.js` contraseñas · `red.js` dirección en el wifi
 - `public/` pantallas (HTML, CSS y JavaScript sin framework)
 - `public/marca/` logo, emblema y tipografía; los colores están al inicio de `public/estilo.css`
 - `test/` pruebas: `npm test`

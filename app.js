@@ -3,8 +3,10 @@ const crypto = require('node:crypto');
 const express = require('express');
 const QRCode = require('qrcode');
 const { abrirDB, nuevoCodigo, TIPOS } = require('./db');
-const { leerCSV, escribirCSV } = require('./csv');
-const { normRut, rutValido } = require('./rut');
+const { leerCSV } = require('./csv');
+const { escribirExcel, leerExcel } = require('./excel');
+const { CAMPOS, ESTADOS, CAMPOS_INICIALES, camposDe } = require('./campos');
+const { normRut, rutValido, verRut } = require('./rut');
 const { cifrar, verificar } = require('./claves');
 const { ipLocal } = require('./red');
 const { leerCedula } = require('./cedula');
@@ -24,6 +26,11 @@ const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function normTelefono(v) {
   const t = texto(v, 30), m = t.replace(/[\s().-]/g, '').match(/^(?:(?:\+?56)?9)?(\d{4})(\d{4})$/);
   return m ? `+56 9 ${m[1]} ${m[2]}` : t;
+}
+// 'Sí', 'No' o vacío; null si dice otra cosa.
+function normSiNo(v) {
+  const t = texto(v, 10).toLowerCase();
+  return !t ? '' : ['sí', 'si', 's'].includes(t) ? 'Sí' : ['no', 'n'].includes(t) ? 'No' : null;
 }
 const normCodigo = v => texto(v, 40).toUpperCase().replace(/[^0-9A-Z]/g, '');
 
@@ -164,13 +171,13 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     porCodigo: db.prepare('SELECT * FROM asistentes WHERE codigo = ?'),
     asistentes: db.prepare(`SELECT *, EXISTS (SELECT 1 FROM cedulas c WHERE c.asistente_id = asistentes.id) AS cedula
       FROM asistentes WHERE evento_id = ? ORDER BY nombre COLLATE NOCASE`),
-    persona: db.prepare(`SELECT nombres, primer_apellido, segundo_apellido, iglesia, comuna, region, cargo, templo_anexo, email, telefono
+    persona: db.prepare(`SELECT nombres, primer_apellido, segundo_apellido, iglesia, comuna, region, cargo, templo_anexo, grupo, email, telefono
       FROM asistentes WHERE documento = ? ORDER BY creado DESC, id DESC LIMIT 20`),
     guardarCedula: db.prepare('INSERT INTO cedulas (asistente_id, frente, dorso) SELECT id, ?, ? FROM asistentes WHERE codigo = ?'),
     cedula: db.prepare('SELECT c.* FROM cedulas c JOIN asistentes a ON a.id = c.asistente_id WHERE a.id = ? AND a.evento_id = ?'),
     insertar: db.prepare(`INSERT INTO asistentes (evento_id, codigo, nombre, nombres, primer_apellido, segundo_apellido,
-        documento, email, telefono, iglesia, comuna, region, cargo, templo_anexo, tipo, origen, creado, ingreso)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (evento_id, documento) DO NOTHING`),
+        documento, email, telefono, iglesia, comuna, region, cargo, templo_anexo, grupo, movilizacion, observacion, tipo, origen, creado, ingreso)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (evento_id, documento) DO NOTHING`),
     // La condición "ingreso IS NULL" hace que dos puertas no puedan admitir el mismo código.
     ingresar: db.prepare('UPDATE asistentes SET ingreso = ? WHERE codigo = ? AND evento_id = ? AND ingreso IS NULL'),
   };
@@ -195,19 +202,25 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
       documento: normRut(texto(d?.documento, 40)), email: normCorreo(d?.email), telefono: normTelefono(d?.telefono),
       iglesia: texto(d?.iglesia), comuna: texto(d?.comuna, 60), region: texto(d?.region, 60),
       cargo: texto(d?.cargo, 60), templo_anexo: texto(d?.templo_anexo),
+      grupo: texto(d?.grupo), movilizacion: normSiNo(d?.movilizacion), observacion: texto(d?.observacion, 300),
       tipo: TIPOS.find(t => t.toLowerCase() === texto(d?.tipo).toLowerCase()) || 'General',
     };
     a.nombre = [a.nombres, a.primer_apellido, a.segundo_apellido].filter(Boolean).join(' ');
     if (a.nombres.length < 2) throw new ErrorUsuario(400, 'Escribe los nombres.');
     if (!rutValido(a.documento)) throw new ErrorUsuario(400, 'El RUT no es válido. Revisa el número y el dígito verificador.');
     if (a.email && !CORREO.test(a.email)) throw new ErrorUsuario(400, 'El correo no parece válido.');
+    if (a.movilizacion === null) throw new ErrorUsuario(400, 'En «Movilización propia» solo puede decir Sí o No.');
     return a;
   }
 
   // En los formularios el apellido va aparte; una lista importada puede traer el nombre completo junto.
-  function validarFormulario(d) {
-    const a = validarAsistente(d);
+  // Lo que el evento oculta no se guarda, aunque llegue en la petición.
+  function validarFormulario(d, evento, formulario) {
+    const campos = camposDe(evento, formulario);
+    const a = validarAsistente({ ...d, ...Object.fromEntries(Object.keys(CAMPOS).filter(k => campos[k] === 'oculto').map(k => [k, ''])) });
+    if (a.movilizacion !== 'No') a.observacion = '';
     if (!a.primer_apellido) throw new ErrorUsuario(400, 'Escribe el primer apellido.');
+    for (const k in CAMPOS) if (campos[k] === 'obligatorio' && !a[k]) throw new ErrorUsuario(400, `Falta completar «${CAMPOS[k]}».`);
     if (a.telefono && !/^\+56 9 \d{4} \d{4}$/.test(a.telefono)) throw new ErrorUsuario(400, 'Al teléfono le faltan o le sobran números: son 8 después de +56 9.');
     return a;
   }
@@ -221,7 +234,8 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     const codigo = nuevoCodigo();
     const ahora = new Date().toISOString();
     const r = q.insertar.run(evento.id, codigo, a.nombre, a.nombres, a.primer_apellido, a.segundo_apellido,
-      a.documento, a.email, a.telefono, a.iglesia, a.comuna, a.region, a.cargo, a.templo_anexo, a.tipo, origen, ahora, presente ? ahora : null);
+      a.documento, a.email, a.telefono, a.iglesia, a.comuna, a.region, a.cargo, a.templo_anexo,
+      a.grupo, a.movilizacion, a.observacion, a.tipo, origen, ahora, presente ? ahora : null);
     return r.changes ? codigo : null;
   }
 
@@ -240,15 +254,14 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     const e = q.eventoSlug.get(req.params.slug);
     if (!e) throw new ErrorUsuario(404, 'Ese evento no existe.');
     const lleno = e.aforo != null && q.contar.get(e.id).n >= e.aforo;
-    res.json({ nombre: e.nombre, lugar: e.lugar, fecha: e.fecha, abierto: !!e.abierto, lleno });
+    res.json({ nombre: e.nombre, lugar: e.lugar, fecha: e.fecha, abierto: !!e.abierto, lleno, campos: camposDe(e, 'publico') });
   });
 
   app.post('/api/publico/eventos/:slug/inscripcion', (req, res) => {
     const e = q.eventoSlug.get(req.params.slug);
     if (!e) throw new ErrorUsuario(404, 'Ese evento no existe.');
     if (!e.abierto) throw new ErrorUsuario(403, 'La inscripción está cerrada.');
-    const a = validarFormulario(req.body);
-    if (!a.email) throw new ErrorUsuario(400, 'Escribe tu correo.');
+    const a = validarFormulario(req.body, e, 'publico');
     a.tipo = 'General'; // nadie se inscribe a sí mismo como VIP o Staff
     const codigo = inscribir(e, a);
     // No se entrega el código existente: bastaría conocer un RUT ajeno para robar la entrada.
@@ -284,7 +297,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
   app.get('/api/eventos', equipo, (req, res) => res.json(q.eventos.all()));
   app.get('/api/eventos/:id/asistentes', equipo, (req, res) => {
     const e = buscarEvento(req.params.id);
-    res.json({ evento: { ...e, diseno: diseno.de(e) }, ...enlaceDe(req, e), tipos: TIPOS, asistentes: q.asistentes.all(e.id) });
+    res.json({ evento: { ...e, diseno: diseno.de(e), campos: camposDe(e, 'manual'), campos_agregar: camposDe(e, 'agregar'), campos_propios: !!e.campos }, ...enlaceDe(req, e), tipos: TIPOS, asistentes: q.asistentes.all(e.id) });
   });
   app.get('/api/eventos/:id/qr-inscripcion.svg', equipo, async (req, res) => {
     const { enlace } = enlaceDe(req, buscarEvento(req.params.id));
@@ -326,7 +339,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
 
   app.post('/api/eventos/:id/registro-manual', equipo, (req, res) => {
     const e = buscarEvento(req.params.id);
-    const a = validarFormulario(req.body);
+    const a = validarFormulario(req.body, e, 'manual');
     a.tipo = 'General';
     const fotos = req.body.cedula ? fotosCedula(req.body.cedula) : null;
     let codigo;
@@ -352,11 +365,17 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     return e;
   }
 
+  function validarCampos(d, actuales) {
+    const campos = Object.fromEntries(Object.keys(CAMPOS).map(k => [k, d?.[k] ?? actuales[k]]));
+    if (Object.values(campos).some(v => !ESTADOS.includes(v))) throw new ErrorUsuario(400, 'Revisa los campos del formulario.');
+    return JSON.stringify(campos);
+  }
+
   app.post('/api/eventos', admin, (req, res) => {
-    const e = validarEvento(req.body);
+    const e = validarEvento(req.body), campos = validarCampos(req.body.campos, CAMPOS_INICIALES);
     const base = e.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     const slug = `${base || 'evento'}-${nuevoCodigo(4).toLowerCase()}`;
-    const r = db.prepare('INSERT INTO eventos (slug, nombre, lugar, fecha, aforo) VALUES (?, ?, ?, ?, ?)').run(slug, e.nombre, e.lugar, e.fecha, e.aforo);
+    const r = db.prepare('INSERT INTO eventos (slug, nombre, lugar, fecha, aforo, campos) VALUES (?, ?, ?, ?, ?, ?)').run(slug, e.nombre, e.lugar, e.fecha, e.aforo, campos);
     res.status(201).json(q.evento.get(r.lastInsertRowid));
   });
 
@@ -364,8 +383,10 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     const actual = buscarEvento(req.params.id);
     const e = validarEvento({ ...actual, ...req.body });
     const abierto = 'abierto' in (req.body || {}) ? (req.body.abierto ? 1 : 0) : actual.abierto;
-    db.prepare('UPDATE eventos SET nombre = ?, lugar = ?, fecha = ?, aforo = ?, abierto = ? WHERE id = ?')
-      .run(e.nombre, e.lugar, e.fecha, e.aforo, abierto, actual.id);
+    // Un evento anterior a esta opción conserva siempre sus campos.
+    const campos = actual.campos && validarCampos(req.body?.campos, camposDe(actual));
+    db.prepare('UPDATE eventos SET nombre = ?, lugar = ?, fecha = ?, aforo = ?, abierto = ?, campos = ? WHERE id = ?')
+      .run(e.nombre, e.lugar, e.fecha, e.aforo, abierto, campos, actual.id);
     res.json(q.evento.get(actual.id));
   });
 
@@ -385,7 +406,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
   });
 
   app.post('/api/eventos/:id/asistentes', admin, (req, res) => {
-    const codigo = inscribir(buscarEvento(req.params.id), validarFormulario(req.body));
+    const e = buscarEvento(req.params.id), codigo = inscribir(e, validarFormulario(req.body, e, 'agregar'));
     if (!codigo) throw new ErrorUsuario(409, 'Ese RUT ya está inscrito en este evento.');
     res.status(201).json({ codigo });
   });
@@ -413,9 +434,15 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     res.json({ ok: true });
   });
 
-  app.post('/api/eventos/:id/importar', admin, (req, res) => {
+  // La lista llega como texto (csv) o como archivo de Excel en base64 (xlsx).
+  async function filasDe(d) {
+    if (typeof d?.xlsx !== 'string') return leerCSV(typeof d?.csv === 'string' ? d.csv : '');
+    try { return await leerExcel(Buffer.from(d.xlsx, 'base64')); }
+    catch { throw new ErrorUsuario(400, 'No se pudo abrir ese archivo de Excel. Guárdalo de nuevo como .xlsx e inténtalo otra vez.'); }
+  }
+  app.post('/api/eventos/:id/importar', admin, async (req, res) => {
+    const filas = await filasDe(req.body);
     const e = buscarEvento(req.params.id);
-    const filas = leerCSV(typeof req.body?.csv === 'string' ? req.body.csv : '');
     const sinTilde = s => s.trim().toLowerCase().replace(/_/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const cab = (filas.shift() || []).map(sinTilde);
     const alias = {
@@ -423,6 +450,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
       primer_apellido: ['primer apellido', 'apellido paterno', 'apellido', 'apellidos'], segundo_apellido: ['segundo apellido', 'apellido materno'],
       telefono: ['telefono', 'celular', 'fono'], comuna: ['comuna'], region: ['region'],
       cargo: ['cargo'], templo_anexo: ['templo anexo', 'templo'],
+      grupo: ['grupo/departamento', 'grupo / departamento', 'grupo', 'departamento'], movilizacion: ['movilizacion propia', 'movilizacion'], observacion: ['observacion', 'observaciones'],
       email: ['email', 'correo', 'e-mail', 'correo electronico'], iglesia: ['iglesia', 'congregacion', 'empresa', 'organizacion'], tipo: ['tipo', 'categoria'],
     };
     const col = Object.fromEntries(Object.entries(alias).map(([k, v]) => [k, cab.findIndex(c => v.includes(c))]));
@@ -447,12 +475,21 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
     res.json({ agregados, repetidos, errores });
   });
 
-  app.get('/api/eventos/:id/exportar.csv', admin, (req, res) => {
+  // Hora de Chile, como la muestra la plataforma. Excel no guarda zona horaria: se le entrega la hora ya convertida.
+  const horaChile = iso => new Date(new Date(iso).toLocaleString('sv-SE', { timeZone: 'America/Santiago' }).replace(' ', 'T') + 'Z');
+  // Los títulos coinciden con los que reconoce Importar lista: lo exportado se puede volver a cargar.
+  const COLUMNAS = [
+    ['RUT', a => verRut(a.documento)], ['Nombres', a => a.nombres], ['Primer apellido', a => a.primer_apellido], ['Segundo apellido', a => a.segundo_apellido],
+    ['Iglesia', a => a.iglesia], ['Comuna', a => a.comuna], ['Región', a => a.region], ['Cargo', a => a.cargo], ['Templo Anexo', a => a.templo_anexo],
+    ['Grupo/Departamento', a => a.grupo], ['Movilización propia', a => a.movilizacion], ['Observación', a => a.observacion],
+    ['Correo', a => a.email], ['Teléfono', a => a.telefono], ['Tipo', a => a.tipo], ['Origen', a => a.origen], ['Código', a => a.codigo],
+    ['Ingresó', a => a.ingreso ? 'Sí' : 'No'], ['Hora de ingreso', a => a.ingreso ? horaChile(a.ingreso) : null, true],
+  ];
+  app.get('/api/eventos/:id/exportar.xlsx', admin, async (req, res) => {
     const e = buscarEvento(req.params.id);
-    const filas = q.asistentes.all(e.id).map(a => [a.documento.replace(/(.)$/, '-$1'), a.nombres, a.primer_apellido, a.segundo_apellido, a.iglesia, a.comuna, a.region, a.cargo, a.templo_anexo,
-      a.email, a.telefono, a.tipo, a.origen, a.codigo, a.ingreso ? 'Sí' : 'No', a.ingreso || '']);
-    res.attachment(`asistentes-${e.slug}.csv`).type('text/csv; charset=utf-8')
-      .send(escribirCSV([['rut', 'nombres', 'primer apellido', 'segundo apellido', 'iglesia', 'comuna', 'region', 'cargo', 'templo anexo', 'correo', 'telefono', 'tipo', 'origen', 'codigo', 'ingreso', 'hora_ingreso_utc'], ...filas]));
+    const filas = q.asistentes.all(e.id).map(a => COLUMNAS.map(([, dato]) => dato(a)));
+    const libro = await escribirExcel('Asistentes', COLUMNAS.map(([titulo, , fecha]) => ({ titulo, fecha })), filas);
+    res.attachment(`asistentes-${e.slug}.xlsx`).send(libro);
   });
 
   // ---------- Páginas ----------
@@ -470,6 +507,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
   app.get('/c/:codigo', pagina('credencial.html'));
   app.get('/lib/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist/jsQR.js')));
   app.get('/lib/rut.js', (req, res) => res.sendFile(path.join(__dirname, 'rut.js')));
+  app.get('/lib/campos.js', (req, res) => res.sendFile(path.join(__dirname, 'campos.js')));
   app.use(express.static(pub, { index: false }));
 
   app.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));

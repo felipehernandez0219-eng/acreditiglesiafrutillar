@@ -21,7 +21,7 @@ async function abrirEvento(id) {
   $('#detalle').textContent = [fechaEvento(evento.fecha), evento.lugar].filter(Boolean).join(' · ');
   $('#paso-evento').hidden = true;
   $('#paso-acreditar').hidden = $('#cambiar').hidden = false;
-  modo(null); form.reset(); soltarCedula(); buscador.value = ''; filtro = 'todos'; avisos(); pintar();
+  modo(null); form.reset(); ponerCampos(form, evento.campos); soltarCedula(); buscador.value = ''; filtro = 'todos'; avisos(); pintar();
 }
 $('#eventos').onclick = e => { const b = e.target.closest('[data-id]'); if (b) abrirEvento(b.dataset.id).catch(fallo); };
 $('#cambiar').onclick = () => elegirEvento().catch(fallo);
@@ -32,6 +32,9 @@ async function refrescar() {
   if (evento?.id !== id) return;
   const cambio = JSON.stringify(d.asistentes) !== JSON.stringify(asistentes);
   asistentes = d.asistentes; fallo();
+  // Administración cambió los campos del evento: se actualizan sin perder lo escrito.
+  if (JSON.stringify(d.evento.campos) !== JSON.stringify(evento.campos)) ponerCampos(form, d.evento.campos);
+  evento = d.evento;
   if (cambio) pintar();
 }
 
@@ -112,7 +115,7 @@ function leido(t, tecleado) {
 }
 
 // ---------- Registro manual ----------
-$('#campos').innerHTML = camposPersona({ conCargo: true });
+$('#campos').innerHTML = camposPersona();
 cuidarRut(campoRut());
 const completar = completarPorRut(form, $('#completado'), rut => asistentes.some(a => a.documento === rut));
 function avisos() {

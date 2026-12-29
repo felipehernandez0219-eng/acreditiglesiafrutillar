@@ -245,3 +245,14 @@ label .telefono input { margin: 0; min-width: 0; border-radius: 0 8px 8px 0; }
 [data-logo][aria-pressed=true] { border-color: var(--accion); background: var(--hielo); }
 .previa { display: grid; gap: 14px; } #previa { width: min(360px, 100%); margin: 0 auto; }
 @media (min-width: 900px) { .disenar { grid-template-columns: minmax(0, 1fr) 360px; } .previa { position: sticky; top: 24px; } }
+
+/* Campos del formulario de cada evento */
+#d-evento { width: min(560px, 100% - 32px); }
+.campos-evento { border: 0; border-top: 1px solid var(--linea); padding: 18px 0 0; margin: 0; min-width: 0; }
+.campos-evento legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font: 400 1.25rem/1.2 Marcellus, Georgia, serif; color: var(--accion); }
+.campos-evento p { clear: both; font-size: .92rem; }
+#estados { margin: 10px 0; }
+#estados label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+#estados select { width: 150px; flex: none; margin: 0; }
+#estados label:has(option[value=oculto]:checked) { color: var(--suave); font-weight: 400; }
+#estados label:has(option[value=oculto]:checked) select { color: var(--suave); }

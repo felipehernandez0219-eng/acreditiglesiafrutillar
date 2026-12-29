@@ -6,16 +6,31 @@ const { abrirDB } = require('../db');
 const { rutValido } = require('../rut');
 const fs = require('node:fs');
 const path = require('node:path');
+const ExcelJS = require('exceljs');
+const { leerExcel } = require('../excel');
 const { interpretar, cerrarLector } = require('../cedula');
 
-let srv, base, admin, puerta, ev, otro;
+let srv, base, bd, admin, puerta, ev, otro;
 const pedir = async (metodo, ruta, cuerpo, cookie) => {
   const r = await fetch(base + ruta, { method: metodo, headers: { 'Content-Type': 'application/json', ...(cookie && { cookie }) }, body: cuerpo && JSON.stringify(cuerpo) });
   const t = await r.text();
   let datos; try { datos = JSON.parse(t); } catch { datos = t; }
   return { estado: r.status, datos, cookie: r.headers.get('set-cookie')?.split(';')[0] };
 };
-const evento = (nombre, extra) => pedir('POST', '/api/eventos', { nombre, fecha: '2030-05-10T09:00', ...extra }, admin).then(r => r.datos);
+const eventoNuevo = (nombre, extra) => pedir('POST', '/api/eventos', { nombre, fecha: '2030-05-10T09:00', ...extra }, admin).then(r => r.datos);
+// Evento creado antes de que existieran los «Campos del formulario».
+const evento = async (nombre, extra) => {
+  const e = await eventoNuevo(nombre, extra);
+  bd.prepare('UPDATE eventos SET campos = NULL WHERE id = ?').run(e.id);
+  return e;
+};
+const exportar = async e => {
+  const r = await fetch(`${base}/api/eventos/${e.id}/exportar.xlsx`, { headers: { cookie: admin } });
+  assert.equal(r.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  return Buffer.from(await r.arrayBuffer());
+};
+const importarExcel = (e, datos) => pedir('POST', `/api/eventos/${e.id}/importar`, { xlsx: datos.toString('base64') }, admin);
+const lista = async e => (await pedir('GET', `/api/eventos/${e.id}/asistentes`, null, admin)).datos;
 
 // RUT de prueba con dígito verificador correcto.
 const rut = n => [...'0123456789K'].map(d => String(n) + d).find(rutValido);
@@ -24,6 +39,7 @@ const entrar = (correo, clave) => pedir('POST', '/api/login', { correo, clave })
 before(async () => {
   const app = crearApp({ rutaDB: ':memory:', correoAdmin: 'Admin@b.co', claveAdmin: 'a' });
   await app.locals.lista;
+  bd = app.locals.db;
   srv = app.listen(0);
   await new Promise(r => srv.once('listening', r));
   base = 'http://127.0.0.1:' + srv.address().port;
@@ -38,7 +54,7 @@ test('permisos: público, puerta y administración', async () => {
   assert.equal((await pedir('GET', '/api/eventos')).estado, 401);
   assert.equal((await pedir('GET', `/api/eventos/${ev.id}/asistentes`)).estado, 401);
   assert.equal((await pedir('POST', '/api/eventos', { nombre: 'x' }, puerta)).estado, 403);
-  assert.equal((await pedir('GET', `/api/eventos/${ev.id}/exportar.csv`, null, puerta)).estado, 403);
+  assert.equal((await pedir('GET', `/api/eventos/${ev.id}/exportar.xlsx`, null, puerta)).estado, 403);
   assert.equal((await pedir('GET', '/api/eventos', null, puerta)).estado, 200);
 });
 
@@ -78,13 +94,13 @@ test('aforo y cierre de inscripción', async () => {
   assert.equal((await pedir('POST', url, p(12))).estado, 403);
 });
 
-test('importar y exportar CSV', async () => {
+test('importar CSV y exportar a Excel', async () => {
   const csv = `\uFEFFNombres;RUT;Correo;Tipo;Primer apellido;Iglesia\r\n"Luis; A";${rut(9001000)};l@b.co;vip;Pérez;Central\r\n=1+1;${rut(9002000)};;;;\r\nRepetido;${rut(9001000)};;;;\r\nMalo;9003000-X;;;;\r\n`;
   const r = await pedir('POST', `/api/eventos/${otro.id}/importar`, { csv }, admin);
   assert.equal(r.datos.agregados, 2); assert.equal(r.datos.repetidos, 1); assert.equal(r.datos.errores.length, 1);
-  const s = (await pedir('GET', `/api/eventos/${otro.id}/exportar.csv`, null, admin)).datos;
-  assert.match(s, /"Luis; A";Pérez;;Central;;;;;l@b\.co;;VIP;preinscrito/);
-  assert.match(s, /'=1\+1/);
+  const filas = await leerExcel(await exportar(otro)), luis = filas.find(f => f[1] === 'Luis; A');
+  assert.deepEqual(luis.slice(2, 16), ['Pérez', '', 'Central', '', '', '', '', '', '', '', 'l@b.co', '', 'VIP', 'preinscrito']);
+  assert.ok(filas.some(f => f[1] === '=1+1'));
   assert.equal((await pedir('POST', `/api/eventos/${otro.id}/importar`, { csv: 'a,b\n1,2' }, admin)).estado, 400);
 });
 
@@ -273,7 +289,7 @@ test('completar por RUT: usa listas y eventos anteriores, solo para el equipo', 
   assert.equal((await buscar('123', puerta)).datos.persona, null);
   const csv = `RUT;Nombres;Primer apellido;Segundo apellido;Iglesia;Comuna;Región;Correo electrónico;Teléfono\n${r};Ana María;Muñoz;Peña;Central;Frutillar;Los Lagos;ana@example.com;+56912345678`;
   assert.equal((await pedir('POST', `/api/eventos/${viejo.id}/importar`, { csv }, admin)).datos.agregados, 1);
-  const datos = { nombres: 'Ana María', primer_apellido: 'Muñoz', segundo_apellido: 'Peña', iglesia: 'Central', comuna: 'Frutillar', region: 'Los Lagos', cargo: '', templo_anexo: '', email: 'ana@example.com', telefono: '+56 9 1234 5678' };
+  const datos = { nombres: 'Ana María', primer_apellido: 'Muñoz', segundo_apellido: 'Peña', iglesia: 'Central', comuna: 'Frutillar', region: 'Los Lagos', cargo: '', templo_anexo: '', grupo: '', email: 'ana@example.com', telefono: '+56 9 1234 5678' };
   assert.deepEqual((await buscar(r, puerta)).datos.persona, datos);
   // Lo más reciente manda, sin perder lo que esta vez quedó vacío.
   await new Promise(ok => setTimeout(ok, 5));
@@ -288,9 +304,77 @@ test('cargo y templo anexo: opcionales, se guardan, exportan, importan y complet
   assert.equal((await manual(rut(7400002))).estado, 201);
   const { persona } = (await pedir('POST', '/api/personas/buscar', { documento: r }, puerta)).datos;
   assert.equal(persona.cargo, cargo); assert.equal(persona.templo_anexo, templo_anexo);
-  const csv = await (await fetch(`${base}/api/eventos/${e1.id}/exportar.csv`, { headers: { cookie: admin } })).text();
-  assert.match(csv, /cargo;templo anexo/); assert.match(csv, /Diácono;Templo Anexo Paraguay/);
-  assert.equal((await pedir('POST', `/api/eventos/${e2.id}/importar`, { csv }, admin)).datos.agregados, 2);
+  assert.equal((await importarExcel(e2, await exportar(e1))).datos.agregados, 2);
   const a = (await pedir('GET', `/api/eventos/${e2.id}/asistentes`, undefined, admin)).datos.asistentes.find(x => x.cargo);
   assert.equal(a.cargo, cargo); assert.equal(a.templo_anexo, templo_anexo);
+});
+
+test('campos: un evento nuevo pide solo el correo; uno anterior conserva los suyos', async () => {
+  const [nuevo, viejo] = [await eventoNuevo('Campos nuevos'), await evento('Campos de antes')];
+  const visibles = c => Object.keys(c).filter(k => c[k] !== 'oculto');
+  const publico = async e => (await pedir('GET', '/api/publico/eventos/' + e.slug)).datos.campos;
+  const n = (await lista(nuevo)).evento, v = (await lista(viejo)).evento;
+  for (const c of [n.campos, n.campos_agregar, await publico(nuevo)]) { assert.deepEqual(visibles(c), ['email']); assert.equal(c.email, 'obligatorio'); }
+  const base = ['segundo_apellido', 'iglesia', 'comuna', 'region', 'email', 'telefono'];
+  assert.deepEqual(visibles(await publico(viejo)), base); assert.equal((await publico(viejo)).email, 'obligatorio');
+  assert.deepEqual(visibles(v.campos_agregar), base);
+  assert.deepEqual(visibles(v.campos), ['segundo_apellido', 'iglesia', 'comuna', 'region', 'cargo', 'templo_anexo', 'email', 'telefono']);
+  assert.equal(v.campos.email, 'opcional'); assert.equal(v.campos_propios, false);
+  // Editar un evento anterior no cambia sus campos.
+  await pedir('PUT', '/api/eventos/' + viejo.id, { nombre: 'Renombrado', campos: { grupo: 'obligatorio' } }, admin);
+  assert.deepEqual((await lista(viejo)).evento.campos, v.campos);
+});
+
+test('campos: obligatorios, ocultos y observación en los tres formularios', async () => {
+  const campos = { iglesia: 'obligatorio', grupo: 'opcional', movilizacion: 'obligatorio' };
+  const e = await eventoNuevo('Campos elegidos', { campos }), d = { nombres: 'Eva', primer_apellido: 'Paz', email: 'e@b.co', iglesia: 'Central', movilizacion: 'No' };
+  assert.equal((await pedir('POST', '/api/eventos', { nombre: 'x', fecha: '2030-05-10T09:00', campos: { iglesia: 'otro' } }, admin)).estado, 400);
+  const rutas = [[`/api/publico/eventos/${e.slug}/inscripcion`], [`/api/eventos/${e.id}/registro-manual`, puerta], [`/api/eventos/${e.id}/asistentes`, admin]];
+  for (const [i, [url, quien]] of rutas.entries()) {
+    const enviar = mas => pedir('POST', url, { ...d, documento: rut(7500001 + i), ...mas }, quien);
+    for (const falta of ['email', 'iglesia', 'movilizacion']) assert.equal((await enviar({ [falta]: '' })).estado, 400);
+    assert.equal((await enviar({ movilizacion: 'quizás' })).estado, 400);
+    assert.equal((await enviar({ grupo: 'Coro', observacion: 'Necesita traslado', comuna: 'Oculta' })).estado, 201);
+    const a = (await lista(e)).asistentes.find(x => x.documento === rut(7500001 + i));
+    assert.deepEqual([a.grupo, a.movilizacion, a.observacion, a.comuna], ['Coro', 'No', 'Necesita traslado', '']);
+  }
+  await pedir('POST', rutas[1][0], { ...d, documento: rut(7500009), movilizacion: 'Sí', observacion: 'sobra' }, puerta);
+  const a = (await lista(e)).asistentes.find(x => x.documento === rut(7500009));
+  assert.deepEqual([a.movilizacion, a.observacion], ['Sí', '']);
+
+  // Ocultar no borra lo guardado, y cerrar la inscripción no toca los campos.
+  await pedir('PUT', '/api/eventos/' + e.id, { campos: { grupo: 'oculto', movilizacion: 'oculto' } }, admin);
+  await pedir('PUT', '/api/eventos/' + e.id, { abierto: false }, admin);
+  const { evento: ahora, asistentes } = await lista(e);
+  assert.deepEqual([ahora.campos.grupo, ahora.campos.movilizacion, ahora.campos.iglesia], ['oculto', 'oculto', 'obligatorio']);
+  assert.equal(asistentes.filter(x => x.grupo === 'Coro' && x.observacion === 'Necesita traslado').length, 3);
+});
+
+test('Excel: formato, y lo exportado se vuelve a importar completo', async () => {
+  const [e1, e2] = [await eventoNuevo('Excel uno', { campos: Object.fromEntries(['segundo_apellido', 'iglesia', 'comuna', 'region', 'cargo', 'templo_anexo', 'grupo', 'movilizacion', 'telefono'].map(k => [k, 'opcional'])) }), await eventoNuevo('Excel dos')];
+  const d = { documento: rut(7600001), nombres: 'Ñandú', primer_apellido: 'Paz', segundo_apellido: 'Gil', iglesia: 'Central', comuna: 'Frutillar', region: 'Los Lagos', cargo: '=1+1', templo_anexo: 'Templo Anexo Paraguay', grupo: 'Coro; jóvenes', movilizacion: 'No', observacion: 'Viene "en bus" <tarde> & solo', email: 'n@b.co', telefono: '12345678', presente: true };
+  assert.equal((await pedir('POST', `/api/eventos/${e1.id}/registro-manual`, d, puerta)).estado, 201);
+  bd.prepare('UPDATE asistentes SET ingreso = ? WHERE evento_id = ?').run('2030-01-02T02:30:00.000Z', e1.id);
+  const datos = await exportar(e1), libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(datos);
+  const hoja = libro.worksheets[0];
+  assert.ok(hoja.getCell('A1').font.bold); assert.equal(hoja.autoFilter, 'A1:S2'); assert.equal(hoja.views[0].ySplit, 1);
+  assert.ok(hoja.getColumn(12).width > 25);
+  assert.equal(hoja.getCell('H2').value, '=1+1'); // texto, no fórmula
+  assert.equal(hoja.getCell('S2').value.toISOString(), '2030-01-01T23:30:00.000Z'); // hora de Chile
+  assert.deepEqual((await importarExcel(e2, datos)).datos, { agregados: 1, repetidos: 0, errores: [] });
+  const [a] = (await lista(e2)).asistentes, [b] = (await lista(e1)).asistentes;
+  for (const k of ['nombre', 'documento', 'segundo_apellido', 'iglesia', 'comuna', 'region', 'cargo', 'templo_anexo', 'grupo', 'movilizacion', 'observacion', 'email', 'telefono', 'tipo']) assert.equal(a[k], b[k], k);
+  assert.equal(a.observacion, d.observacion); assert.equal(a.ingreso, null);
+
+  // Una lista hecha a mano: RUT como número, correo como enlace y texto con formato.
+  const mano = new ExcelJS.Workbook(), h = mano.addWorksheet('Hoja1');
+  h.addRow(['Nombres', 'RUT', 'Correo', 'Movilización propia']);
+  h.addRow([{ richText: [{ text: 'Ana ' }, { text: 'María' }] }, 123456785, { text: 'a@b.co', hyperlink: 'mailto:a@b.co' }, 'si']);
+  h.addRow(['Mal', rut(7600003), '', 'tal vez']);
+  const r = (await importarExcel(e2, Buffer.from(await mano.xlsx.writeBuffer()))).datos;
+  assert.equal(r.agregados, 1); assert.equal(r.errores.length, 1);
+  const ana = (await lista(e2)).asistentes.find(x => x.documento === '123456785');
+  assert.deepEqual([ana.nombres, ana.email, ana.movilizacion], ['Ana María', 'a@b.co', 'Sí']);
+  assert.equal((await importarExcel(e2, Buffer.from('PK no es un Excel'))).estado, 400);
 });

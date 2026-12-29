@@ -37,7 +37,7 @@ function pintar() {
   $('#enlace').textContent = $('#enlace').href = enlace;
   $('#ver-qr').href = '/cartel?evento=' + actual.id;
   $('#abrir-cerrar').textContent = actual.abierto ? 'Cerrar inscripción' : 'Abrir inscripción';
-  $('#exportar').href = `/api/eventos/${actual.id}/exportar.csv`;
+  $('#exportar').href = `/api/eventos/${actual.id}/exportar.xlsx`;
   $('#imprimir').href = '/imprimir?evento=' + actual.id;
   $('#disenar').href = '/diseno?evento=' + actual.id;
   pintarFilas();
@@ -46,9 +46,9 @@ function pintar() {
 const plano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function pintarFilas() {
   const b = plano($('#buscar').value.trim()), f = $('#filtro').value;
-  const ver = asistentes.filter(a => (!f || (f === 'si') === !!a.ingreso) && plano(`${a.nombre} ${a.documento} ${verRut(a.documento)} ${a.iglesia} ${a.codigo}`).includes(b));
+  const ver = asistentes.filter(a => (!f || (f === 'si') === !!a.ingreso) && plano(`${a.nombre} ${a.documento} ${verRut(a.documento)} ${a.iglesia} ${a.grupo} ${a.codigo}`).includes(b));
   $('#filas').innerHTML = ver.map(a => `<tr>
-    <td>${esc(a.nombre)}<div class="sub">${esc([a.cargo, a.iglesia, a.templo_anexo, a.comuna, a.email].filter(Boolean).join(' · '))}</div></td>
+    <td>${esc(a.nombre)}<div class="sub">${esc([a.cargo, a.iglesia, a.templo_anexo, a.grupo, a.comuna, a.email, a.movilizacion && `Movilización propia: ${a.movilizacion}${a.observacion && ` (${a.observacion})`}`].filter(Boolean).join(' · '))}</div></td>
     <td class="nowrap rut">${esc(verRut(a.documento))}</td><td><span class="tipo ${esc(a.tipo)}">${esc(a.tipo)}</span></td>
     <td>${a.ingreso ? `<span class="dentro">✓ ${esc(hora(a.ingreso))}</span>` : '<span class="suave">Pendiente</span>'}</td>
     <td class="acciones"><a class="boton" href="/c/${esc(a.codigo)}" target="_blank">Credencial</a>${a.cedula ? `<button class="texto" data-cedula="${a.id}">Cédula</button>` : ''}
@@ -92,6 +92,8 @@ function verCedula(a, ruta) {
 $('#d-cedula').onclose = () => { $('#d-cedula .fotos').innerHTML = ''; };
 
 // ---------- Ventanas ----------
+const NOMBRE_ESTADO = { obligatorio: 'Obligatorio', opcional: 'Opcional', oculto: 'Oculto' };
+$('#estados').innerHTML = Object.entries(CAMPOS).map(([k, t]) => `<label><span>${t}</span><select name="campo_${k}">${ESTADOS.map(v => `<option value="${v}">${NOMBRE_ESTADO[v]}</option>`).join('')}</select></label>`).join('');
 let editando = null;
 function abrirEvento(e) {
   editando = e;
@@ -99,16 +101,20 @@ function abrirEvento(e) {
   f.reset(); f.querySelector('.error').textContent = '';
   d.querySelector('h2').textContent = e ? 'Editar evento' : 'Crear evento';
   if (e) for (const k of ['nombre', 'fecha', 'lugar', 'aforo']) f.elements[k].value = e[k] ?? '';
-  d.showModal();
+  const elegibles = !e || e.campos_propios;
+  $('#elegir-campos').hidden = !elegibles; $('#campos-anteriores').hidden = elegibles;
+  for (const k in CAMPOS) f.elements['campo_' + k].value = (elegibles && e ? e.campos : CAMPOS_INICIALES)[k];
+  d.showModal(); d.scrollTop = 0;
 }
 $('#nuevo-evento').onclick = () => abrirEvento(null);
 $('#editar').onclick = () => abrirEvento(actual);
 alEnviar($('#d-evento form'), async d => {
+  d.campos = Object.fromEntries(Object.keys(CAMPOS).map(k => [k, d['campo_' + k]]));
   const e = editando ? await api('PUT', '/api/eventos/' + editando.id, d) : await api('POST', '/api/eventos', d);
   $('#d-evento').close(); await cargarEventos(e.id);
 });
 
-$('#agregar').onclick = () => { $('#d-persona form').reset(); $('#d-persona .error').textContent = ''; $('#d-persona').showModal(); };
+$('#agregar').onclick = () => { $('#d-persona form').reset(); ponerCampos($('#d-persona form'), actual.campos_agregar); $('#d-persona .error').textContent = ''; $('#d-persona').showModal(); };
 alEnviar($('#d-persona form'), async d => {
   await api('POST', `/api/eventos/${actual.id}/asistentes`, d);
   $('#d-persona').close(); await cargar();
@@ -119,13 +125,22 @@ cuidarRut($('#d-persona [name=documento]'));
 completarPorRut($('#d-persona form'), $('#completado'), rut => asistentes.some(a => a.documento === rut));
 
 $('#importar').onclick = () => { $('#d-importar form').reset(); $('#d-importar .error').textContent = ''; $('#importado').innerHTML = ''; $('#d-importar').showModal(); };
+// Se reconoce por su contenido, no por el nombre del archivo.
+async function leerArchivo(archivo) {
+  if (archivo.size > 2e6) throw new Error('El archivo es demasiado grande (máximo 2 MB). Divide la lista en partes.');
+  const bytes = new Uint8Array(await archivo.arrayBuffer());
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Error('Ese archivo es de un Excel antiguo (.xls) o tiene contraseña. Guárdalo como .xlsx sin contraseña.');
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) { // .xlsx
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return { xlsx: btoa(s) };
+  }
+  // Excel suele guardar "CSV" en Windows-1252; si no es UTF-8 válido, se lee así.
+  try { return { csv: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }; } catch { return { csv: new TextDecoder('windows-1252').decode(bytes) }; }
+}
 alEnviar($('#d-importar form'), async d => {
   $('#importado').innerHTML = '';
-  const bytes = await d.archivo.arrayBuffer();
-  let csv;
-  // Excel suele guardar "CSV" en Windows-1252; si no es UTF-8 válido, se lee así.
-  try { csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { csv = new TextDecoder('windows-1252').decode(bytes); }
-  const r = await api('POST', `/api/eventos/${actual.id}/importar`, { csv });
+  const r = await api('POST', `/api/eventos/${actual.id}/importar`, await leerArchivo(d.archivo));
   $('#importado').innerHTML = `<p><strong>${r.agregados} agregados</strong>, ${r.repetidos} ya estaban inscritos, ${r.errores.length} con error.</p>
     ${r.errores.length ? `<ul class="errores">${r.errores.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
   await cargar();

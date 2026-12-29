@@ -17,12 +17,13 @@ function actualizar(db) {
   const columnas = () => db.prepare('PRAGMA table_info(asistentes)').all().map(c => c.name);
   if (columnas().includes('empresa')) db.exec('ALTER TABLE asistentes RENAME COLUMN empresa TO iglesia');
   const hay = columnas();
-  for (const c of ['nombres', 'primer_apellido', 'segundo_apellido', 'telefono', 'comuna', 'region', 'cargo', 'templo_anexo']) {
+  for (const c of ['nombres', 'primer_apellido', 'segundo_apellido', 'telefono', 'comuna', 'region', 'cargo', 'templo_anexo', 'grupo', 'movilizacion', 'observacion']) {
     if (!hay.includes(c)) db.exec(`ALTER TABLE asistentes ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   }
   if (!hay.includes('origen')) db.exec("ALTER TABLE asistentes ADD COLUMN origen TEXT NOT NULL DEFAULT 'preinscrito'");
   db.exec("UPDATE asistentes SET nombres = nombre WHERE nombres = ''");
-  if (!db.prepare('PRAGMA table_info(eventos)').all().some(c => c.name === 'diseno')) db.exec('ALTER TABLE eventos ADD COLUMN diseno TEXT');
+  const deEventos = db.prepare('PRAGMA table_info(eventos)').all().map(c => c.name);
+  for (const c of ['diseno', 'campos']) if (!deEventos.includes(c)) db.exec(`ALTER TABLE eventos ADD COLUMN ${c} TEXT`);
 }
 
 function abrirDB(ruta) {
@@ -41,7 +42,8 @@ function abrirDB(ruta) {
       fecha     TEXT NOT NULL,              -- hora local del evento: AAAA-MM-DDTHH:MM
       aforo     INTEGER,                    -- NULL = sin límite
       abierto   INTEGER NOT NULL DEFAULT 1, -- inscripción pública abierta
-      diseno    TEXT                        -- credencial (JSON); NULL = la general
+      diseno    TEXT,                       -- credencial (JSON); NULL = la general
+      campos    TEXT                        -- campos del formulario (JSON); NULL = evento anterior a esta opción
     );
 
     CREATE TABLE IF NOT EXISTS asistentes (
@@ -60,6 +62,9 @@ function abrirDB(ruta) {
       region      TEXT NOT NULL DEFAULT '',
       cargo       TEXT NOT NULL DEFAULT '',
       templo_anexo TEXT NOT NULL DEFAULT '',
+      grupo        TEXT NOT NULL DEFAULT '',
+      movilizacion TEXT NOT NULL DEFAULT '',  -- movilización propia: 'Sí', 'No' o vacío
+      observacion  TEXT NOT NULL DEFAULT '',
       origen      TEXT NOT NULL DEFAULT 'preinscrito',  -- o 'manual'
       tipo        TEXT NOT NULL DEFAULT 'General',
       creado      TEXT NOT NULL,

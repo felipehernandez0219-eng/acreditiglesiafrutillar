@@ -35,7 +35,7 @@
       <a class="boton" id="exportar">Exportar a Excel</a><a class="boton" id="imprimir">Imprimir credenciales</a><a class="boton" id="disenar">Diseñar credencial</a>
     </div>
     <div class="fila filtros">
-      <input type="search" id="buscar" placeholder="Buscar por nombre, RUT o iglesia" aria-label="Buscar asistentes">
+      <input type="search" id="buscar" placeholder="Buscar por nombre, RUT, iglesia o grupo" aria-label="Buscar asistentes">
       <select id="filtro" aria-label="Filtrar por ingreso"><option value="">Todos</option><option value="si">Ya ingresaron</option><option value="no">Faltan por ingresar</option></select>
     </div>
     <div class="tabla"><table>
@@ -49,6 +49,15 @@
   <label>Fecha y hora <input type="datetime-local" name="fecha" required></label>
   <label>Lugar <input name="lugar" maxlength="120"></label>
   <label>Aforo máximo (vacío si no hay límite) <input type="number" name="aforo" min="1" step="1"></label>
+  <fieldset class="campos-evento">
+    <legend>Campos del formulario</legend>
+    <div id="elegir-campos">
+      <p class="suave">Se aplican en Registro manual y en la inscripción pública. RUT, nombres y primer apellido se piden siempre.</p>
+      <div id="estados"></div>
+      <p class="suave">Si en Movilización propia se responde No, aparece Observación, opcional. Al ocultar un campo no se borran los datos ya guardados.</p>
+    </div>
+    <p class="suave" id="campos-anteriores">Este evento se creó antes de esta opción y conserva sus campos. En los eventos nuevos podrás elegirlos.</p>
+  </fieldset>
   <p class="error" role="alert"></p>
   <div class="fila"><button class="principal" type="submit">Guardar evento</button><button type="button" data-cerrar>Cancelar</button></div>
 </form></dialog>
@@ -84,13 +93,14 @@
 </form></dialog>
 
 <dialog id="d-importar"><h2>Importar lista</h2><form>
-  <p>Guarda tu Excel como <strong>CSV UTF-8</strong>. La primera fila lleva los títulos: <span class="mono">rut; nombres; primer apellido; segundo apellido; iglesia; comuna; region; cargo; templo anexo; correo; telefono; tipo</span>. Solo RUT y nombres son obligatorios.</p>
-  <label>Archivo CSV <input type="file" name="archivo" accept=".csv,text/csv" required></label>
+  <p>Usa un archivo de Excel (<strong>.xlsx</strong>) o CSV. También sirve una lista descargada con <strong>Exportar a Excel</strong>. La primera fila lleva los títulos: <span class="mono">rut; nombres; primer apellido; segundo apellido; iglesia; comuna; región; cargo; templo anexo; grupo/departamento; movilización propia; observación; correo; teléfono; tipo</span>. Solo RUT y nombres son obligatorios.</p>
+  <label>Archivo de Excel o CSV <input type="file" name="archivo" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
   <p class="error" role="alert"></p>
   <div id="importado" role="status"></div>
   <div class="fila"><button class="principal" type="submit">Importar lista</button><button type="button" data-cerrar>Cerrar</button></div>
 </form></dialog>
 <script src="/lib/rut.js"></script>
+<script src="/lib/campos.js"></script>
 <script src="/comun.js"></script>
 <script src="/admin.js"></script>
 </body>
