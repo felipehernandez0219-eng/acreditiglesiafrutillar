@@ -378,3 +378,20 @@ test('Excel: formato, y lo exportado se vuelve a importar completo', async () =>
   assert.deepEqual([ana.nombres, ana.email, ana.movilizacion], ['Ana María', 'a@b.co', 'Sí']);
   assert.equal((await importarExcel(e2, Buffer.from('PK no es un Excel'))).estado, 400);
 });
+
+test('templo: Matriz o Anexo, y el anexo pide cuál', async () => {
+  const [e, e2, oculto] = [await eventoNuevo('Templos', { campos: { templo_anexo: 'obligatorio' } }), await eventoNuevo('Templos 2'), await eventoNuevo('Sin templo')];
+  const enviar = (ev, n, mas) => pedir('POST', `/api/publico/eventos/${ev.slug}/inscripcion`, { nombres: 'Eva', primer_apellido: 'Paz', email: 'e@b.co', documento: rut(7700000 + n), ...mas });
+  assert.equal((await enviar(e, 1, {})).estado, 400);
+  assert.equal((await enviar(e, 1, { templo: 'Templo Anexo' })).estado, 400);
+  assert.equal((await enviar(e, 1, { templo: 'Templo Matriz' })).estado, 201);
+  assert.equal((await enviar(e, 2, { templo: 'Templo Anexo', templo_anexo: 'Templo Anexo Paraguay' })).estado, 201);
+  assert.equal((await enviar(oculto, 3, { templo: 'Templo Matriz' })).estado, 201);
+  assert.equal((await lista(oculto)).asistentes[0].templo_anexo, '');
+  assert.equal((await importarExcel(e2, await exportar(e))).datos.agregados, 2);
+  for (const x of [e, e2]) assert.deepEqual((await lista(x)).asistentes.map(a => a.templo_anexo).sort(), ['Templo Anexo Paraguay', 'Templo Matriz']);
+  // Una lista exportada antes, con el título «Templo Anexo», sigue sirviendo.
+  const csv = `rut;nombres;Templo Anexo\n${rut(7700009)};Leo;Templo Anexo Pedernal`;
+  await pedir('POST', `/api/eventos/${e2.id}/importar`, { csv }, admin);
+  assert.ok((await lista(e2)).asistentes.some(a => a.templo_anexo === 'Templo Anexo Pedernal'));
+});

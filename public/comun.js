@@ -62,38 +62,44 @@ const camposPersona = () => {
   const opciones = (vacio, lista) => `<option value="">${vacio}</option>${lista.map(o => `<option>${esc(o)}</option>`).join('')}`;
   const control = {
     region: `<select name="region">${opciones('Selecciona una región', REGIONES)}</select>`,
-    templo_anexo: `<select name="templo_anexo">${opciones('Selecciona un templo anexo', TEMPLOS_ANEXOS)}</select>`,
+    templo_anexo: `<select name="templo">${opciones('Selecciona el templo', [TEMPLO_MATRIZ, 'Templo Anexo'])}</select>`,
     movilizacion: `<select name="movilizacion">${opciones('Selecciona Sí o No', ['Sí', 'No'])}</select>`,
     email: '<input type="email" name="email" maxlength="120" autocomplete="off">',
     telefono: '<span class="telefono"><span>+56 9</span><input type="tel" inputmode="numeric" name="telefono" autocomplete="off" placeholder="1234 5678"></span>',
   };
   const campo = k => `<label>${CAMPOS[k]} <small>opcional</small> ${control[k] || `<input name="${k}" maxlength="${['comuna', 'cargo'].includes(k) ? 60 : 120}" autocomplete="off">`}</label>`;
+  // Campos que aparecen según la respuesta del anterior.
+  const siguiente = {
+    templo_anexo: `<label>¿Cuál templo anexo? <select name="templo_anexo" required>${opciones('Selecciona un templo anexo', TEMPLOS_ANEXOS)}</select></label>`,
+    movilizacion: '<label>Observación <small>opcional</small> <input name="observacion" maxlength="300" autocomplete="off"></label>',
+  };
   return `
   <label>RUT <input name="documento" maxlength="20" placeholder="12.345.678-5" autocomplete="off" required></label>
   <label>Nombres <input name="nombres" maxlength="120" autocomplete="off" required></label>
   <label>Primer apellido <input name="primer_apellido" maxlength="120" autocomplete="off" required></label>
-  ${Object.keys(CAMPOS).map(k => campo(k) + (k === 'movilizacion' ? '<label>Observación <small>opcional</small> <input name="observacion" maxlength="300" autocomplete="off"></label>' : '')).join('')}`;
+  ${Object.keys(CAMPOS).map(k => campo(k) + (siguiente[k] || '')).join('')}`;
 };
 
 // Un campo oculto queda desactivado: no se valida ni se envía.
 function mostrarCampo(input, visible) { input.closest('label').hidden = input.disabled = !visible; }
 function ponerCampos(form, campos) {
   for (const k in CAMPOS) {
-    const c = form.elements[k];
+    const c = form.elements[k === 'templo_anexo' ? 'templo' : k];
     mostrarCampo(c, campos[k] !== 'oculto');
     c.required = campos[k] === 'obligatorio';
     c.closest('label').querySelector('small').hidden = c.required;
   }
-  verObservacion(form);
+  verSiguientes(form);
 }
-// «Observación» aparece solo al responder que no hay movilización propia.
-function verObservacion(form) {
-  const { movilizacion: m, observacion } = form.elements;
+// «Observación» aparece al responder que no hay movilización propia; la lista de anexos, al elegir Templo Anexo.
+function verSiguientes(form) {
+  const { movilizacion: m, observacion, templo, templo_anexo } = form.elements;
+  mostrarCampo(templo_anexo, !templo.disabled && templo.value === 'Templo Anexo');
   mostrarCampo(observacion, !m.disabled && m.value === 'No');
 }
-document.addEventListener('change', e => { if (e.target.name === 'movilizacion') verObservacion(e.target.form); });
+document.addEventListener('change', e => { if (['movilizacion', 'templo'].includes(e.target.name)) verSiguientes(e.target.form); });
 // Al limpiar el formulario; se espera porque el aviso llega antes de que se borren los valores.
-document.addEventListener('reset', e => { if (e.target.elements.observacion) setTimeout(() => verObservacion(e.target)); });
+document.addEventListener('reset', e => { if (e.target.elements.observacion) setTimeout(() => verSiguientes(e.target)); });
 
 // El +56 9 ya está puesto: se escriben 8 números. Si alguien pega el número completo, se quita lo repetido.
 document.addEventListener('input', e => {
@@ -128,15 +134,21 @@ function completarPorRut(form, nota, yaInscrito) {
     const mio = ++turno; ultimo = rut; nota.hidden = true;
     // Al cambiar de RUT se quita lo que se completó solo; lo escrito a mano se respeta.
     for (const k in puestos) if (f[k].value === puestos[k]) f[k].value = '';
-    puestos = {};
+    puestos = {}; verSiguientes(form);
     if (!rutValido(rut) || yaInscrito(rut)) return;
     const { persona } = await api('POST', '/api/personas/buscar', { documento: rut }).catch(() => ({}));
     if (mio !== turno || !persona) return;
-    for (const [k, v] of Object.entries(persona)) {
+    const { templo_anexo: suTemplo, ...resto } = persona;
+    if (suTemplo && !f.templo.disabled && !f.templo.value) {
+      const anexo = TEMPLOS_ANEXOS.find(t => plano(t) === plano(suTemplo));
+      if (anexo) { f.templo.value = puestos.templo = 'Templo Anexo'; f.templo_anexo.value = puestos.templo_anexo = anexo; }
+      else if (plano(suTemplo) === plano(TEMPLO_MATRIZ)) f.templo.value = puestos.templo = TEMPLO_MATRIZ;
+      verSiguientes(form);
+    }
+    for (const [k, v] of Object.entries(resto)) {
       if (!v || !f[k] || f[k].disabled || f[k].value) continue;
       if (k === 'telefono') f[k].value = v.match(/^\+56 9 (\d{4} \d{4})$/)?.[1] || '';
       else if (k === 'region') f[k].value = REGIONES.find(r => plano(r) === plano(v).replace(/^region (de(l)? )?/, '')) || '';
-      else if (k === 'templo_anexo') f[k].value = TEMPLOS_ANEXOS.find(t => plano(t) === plano(v)) || '';
       else f[k].value = v;
       if (f[k].value) puestos[k] = f[k].value;
     }

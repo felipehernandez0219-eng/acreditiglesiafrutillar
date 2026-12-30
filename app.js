@@ -5,7 +5,7 @@ const QRCode = require('qrcode');
 const { abrirDB, nuevoCodigo, TIPOS } = require('./db');
 const { leerCSV } = require('./csv');
 const { escribirExcel, leerExcel } = require('./excel');
-const { CAMPOS, ESTADOS, CAMPOS_INICIALES, camposDe } = require('./campos');
+const { CAMPOS, TEMPLO_MATRIZ, ESTADOS, CAMPOS_INICIALES, camposDe } = require('./campos');
 const { normRut, rutValido, verRut } = require('./rut');
 const { cifrar, verificar } = require('./claves');
 const { ipLocal } = require('./red');
@@ -217,6 +217,8 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
   // Lo que el evento oculta no se guarda, aunque llegue en la petición.
   function validarFormulario(d, evento, formulario) {
     const campos = camposDe(evento, formulario);
+    if (d?.templo === TEMPLO_MATRIZ) d = { ...d, templo_anexo: TEMPLO_MATRIZ };
+    else if (d?.templo === 'Templo Anexo' && campos.templo_anexo !== 'oculto' && !texto(d.templo_anexo)) throw new ErrorUsuario(400, 'Selecciona cuál templo anexo.');
     const a = validarAsistente({ ...d, ...Object.fromEntries(Object.keys(CAMPOS).filter(k => campos[k] === 'oculto').map(k => [k, ''])) });
     if (a.movilizacion !== 'No') a.observacion = '';
     if (!a.primer_apellido) throw new ErrorUsuario(400, 'Escribe el primer apellido.');
@@ -480,7 +482,7 @@ function crearApp({ rutaDB, correoAdmin, claveAdmin, urlPublica = '', confiarPro
   // Los títulos coinciden con los que reconoce Importar lista: lo exportado se puede volver a cargar.
   const COLUMNAS = [
     ['RUT', a => verRut(a.documento)], ['Nombres', a => a.nombres], ['Primer apellido', a => a.primer_apellido], ['Segundo apellido', a => a.segundo_apellido],
-    ['Iglesia', a => a.iglesia], ['Comuna', a => a.comuna], ['Región', a => a.region], ['Cargo', a => a.cargo], ['Templo Anexo', a => a.templo_anexo],
+    ['Iglesia', a => a.iglesia], ['Comuna', a => a.comuna], ['Región', a => a.region], ['Cargo', a => a.cargo], ['Templo', a => a.templo_anexo],
     ['Grupo/Departamento', a => a.grupo], ['Movilización propia', a => a.movilizacion], ['Observación', a => a.observacion],
     ['Correo', a => a.email], ['Teléfono', a => a.telefono], ['Tipo', a => a.tipo], ['Origen', a => a.origen], ['Código', a => a.codigo],
     ['Ingresó', a => a.ingreso ? 'Sí' : 'No'], ['Hora de ingreso', a => a.ingreso ? horaChile(a.ingreso) : null, true],

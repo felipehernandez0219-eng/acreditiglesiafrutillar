@@ -1,9 +1,11 @@
 // Campos del formulario que cada evento puede pedir, dejar opcionales u ocultar.
 // RUT, nombres y primer apellido no están aquí: siempre se piden.
 const CAMPOS = {
-  segundo_apellido: 'Segundo apellido', iglesia: 'Iglesia', comuna: 'Comuna', region: 'Región', cargo: 'Cargo', templo_anexo: 'Templo Anexo',
+  segundo_apellido: 'Segundo apellido', iglesia: 'Iglesia', comuna: 'Comuna', region: 'Región', cargo: 'Cargo', templo_anexo: 'Templo',
   grupo: 'Grupo/Departamento', movilizacion: 'Movilización propia', email: 'Correo', telefono: 'Teléfono',
 };
+// Se guarda en templo_anexo: 'Templo Matriz' o el nombre del templo anexo.
+const TEMPLO_MATRIZ = 'Templo Matriz';
 const ESTADOS = ['obligatorio', 'opcional', 'oculto'];
 const todos = estado => Object.fromEntries(Object.keys(CAMPOS).map(k => [k, estado]));
 
@@ -20,4 +22,4 @@ function camposDe(evento, formulario) {
 }
 
 // Este archivo también se usa en el navegador (/lib/campos.js).
-if (typeof module !== 'undefined') module.exports = { CAMPOS, ESTADOS, CAMPOS_INICIALES, camposDe };
+if (typeof module !== 'undefined') module.exports = { CAMPOS, TEMPLO_MATRIZ, ESTADOS, CAMPOS_INICIALES, camposDe };

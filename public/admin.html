@@ -54,7 +54,7 @@
     <div id="elegir-campos">
       <p class="suave">Se aplican en Registro manual y en la inscripción pública. RUT, nombres y primer apellido se piden siempre.</p>
       <div id="estados"></div>
-      <p class="suave">Si en Movilización propia se responde No, aparece Observación, opcional. Al ocultar un campo no se borran los datos ya guardados.</p>
+      <p class="suave">Si en Movilización propia se responde No, aparece Observación, opcional. En Templo se elige Templo Matriz o Templo Anexo, y con este último se despliega la lista. Al ocultar un campo no se borran los datos ya guardados.</p>
     </div>
     <p class="suave" id="campos-anteriores">Este evento se creó antes de esta opción y conserva sus campos. En los eventos nuevos podrás elegirlos.</p>
   </fieldset>
@@ -93,7 +93,7 @@
 </form></dialog>
 
 <dialog id="d-importar"><h2>Importar lista</h2><form>
-  <p>Usa un archivo de Excel (<strong>.xlsx</strong>) o CSV. También sirve una lista descargada con <strong>Exportar a Excel</strong>. La primera fila lleva los títulos: <span class="mono">rut; nombres; primer apellido; segundo apellido; iglesia; comuna; región; cargo; templo anexo; grupo/departamento; movilización propia; observación; correo; teléfono; tipo</span>. Solo RUT y nombres son obligatorios.</p>
+  <p>Usa un archivo de Excel (<strong>.xlsx</strong>) o CSV. También sirve una lista descargada con <strong>Exportar a Excel</strong>. La primera fila lleva los títulos: <span class="mono">rut; nombres; primer apellido; segundo apellido; iglesia; comuna; región; cargo; templo; grupo/departamento; movilización propia; observación; correo; teléfono; tipo</span>. Solo RUT y nombres son obligatorios.</p>
   <label>Archivo de Excel o CSV <input type="file" name="archivo" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
   <p class="error" role="alert"></p>
   <div id="importado" role="status"></div>
